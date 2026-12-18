@@ -1,11 +1,15 @@
-:root{--bg:#0f0f12;--panel:#18181f;--panel2:#202029;--line:#2e2e39;--text:#f2f2f5;--muted:#9c9cab;--accent:#f5c16c;--ink:#1a1206;--danger:#ff7070;--ok:#6fd49a;color-scheme:dark}
-@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f5f5f8;--panel:#fff;--panel2:#f0f0f5;--line:#dcdce6;--text:#1c1c24;--muted:#66667a;--accent:#c98a1e;--ink:#fff;--danger:#c93c3c;--ok:#2e8f5b;color-scheme:light}}
+@font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-Light.ttf) format("truetype");font-weight:300;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-Regular.ttf) format("truetype");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-Medium.ttf) format("truetype");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-SemiBold.ttf) format("truetype");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-Bold.ttf) format("truetype");font-weight:700;font-style:normal;font-display:swap}
+:root{--bg:#0f0f12;--panel:#18181f;--panel2:#202029;--line:#2e2e39;--text:#ffffff;--lime:#b4ff00;--muted:#9c9cab;--accent:#f5c16c;--ink:#1a1206;--danger:#ff7070;--ok:#6fd49a;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{background:var(--bg);color:var(--text);font:300 15px/1.5 "Space Grotesk",system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 button,input,select{font:inherit}
 .hidden{display:none!important}
-.btn{background:var(--accent);color:var(--ink);border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer}
+.btn{background:var(--accent);color:var(--ink);border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
 .btn.danger{color:var(--danger)}
@@ -36,7 +40,7 @@ aside{background:var(--panel);border-right:1px solid var(--line);padding:24px 16
 .brand small{display:block;color:var(--muted);font-weight:400;font-size:12px}
 .nav{background:none;border:0;color:var(--muted);text-align:left;padding:10px 12px;border-radius:10px;cursor:pointer;font-size:15px}
 .nav:hover{background:var(--panel2);color:var(--text)}
-.nav.active{background:var(--panel2);color:var(--text);font-weight:600}
+.nav.active{background:var(--panel2);color:var(--text);font-weight:700}
 .side-foot{margin-top:auto;padding-top:16px;border-top:1px solid var(--line)}
 .side-foot .who{font-size:13px;color:var(--muted);margin:0 10px 10px}
 main{padding:32px clamp(16px,4vw,48px);max-width:980px;width:100%}
@@ -105,4 +109,14 @@ tr:last-child td{border-bottom:0}
 
 /* Games / Athletics headings above each competition list */
 .cat-block + .cat-block{margin-top:16px}
-.cat-title{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;font-weight:600}
+.cat-title{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;font-weight:700}
+
+/* Text colours: white for body text, lime (#b4ff00) for headings and highlights */
+.brand, h1, h2, h3, .sec, .nav.active, .tab.on, .login-card a, .stat b, .cat-title, .dash-cat-title {
+  color: var(--lime);
+}
+/* Bold for important text, Light for hints and secondary text */
+h1, h2, h3, .brand, .sec, strong, .stat b, .btn, .nav.active, .tab.on, .cat-title, .dash-cat-title, legend, .type-opt strong {
+  font-weight: 700;
+}
+.hint, .lead, .brand small, .stat span, .type-opt span { font-weight: 300; }

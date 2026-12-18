@@ -159,11 +159,27 @@ const xlsxReady = () => typeof XLSX !== "undefined";
 const ALL_TEAMS = "all";
 const isAllTeams = () => adminTeam === ALL_TEAMS;
 
+// Games and Athletics each get their own section. A name the admin has since removed counts as Games.
+const CATS = [{ key: "games", label: "Games" }, { key: "athletics", label: "Athletics" }];
+const catOf = (type, name) => {
+  const c = comps.find(x => x.type === type && x.name === name);
+  return c ? compCategory(c) : "games";
+};
+
 // Registrations for the selected option: one team, or every team grouped by team.
 const scopeInds = () => (isAllTeams() ? inds : inds.filter(x => x.team === Number(adminTeam)))
   .slice().sort((a, b) => (a.team - b.team) || byOrder(a, b));
 const scopeGrps = () => (isAllTeams() ? grps : grps.filter(x => x.team === Number(adminTeam)))
   .slice().sort((a, b) => a.team - b.team);
+
+// One category's view of the registrations. A record appears in each category it has competitions in,
+// and only that category's competitions are listed on it (in the table and in the download).
+const indsFor = (cat) => scopeInds()
+  .filter(p => p.comps.some(n => catOf("individual", n) === cat))
+  .map(p => ({ ...p, comps: p.comps.filter(n => catOf("individual", n) === cat) }));
+const grpsFor = (cat) => scopeGrps()
+  .filter(g => g.comps.some(n => catOf("group", n) === cat))
+  .map(g => ({ ...g, comps: g.comps.filter(n => catOf("group", n) === cat) }));
 
 function indListTable(I, showTeam) {
   if (!I.length) return `<div class="empty">No individual participants yet.</div>`;
@@ -190,31 +206,36 @@ function renderAdminRegs() {
   }
   sel.value = adminTeam;
   if (!adminTeam) { $("adminOut").innerHTML = `<div class="empty">Select a team to see its registrations.</div>`; return; }
-  const I = scopeInds(), G = scopeGrps(), showTeam = isAllTeams();
+  const showTeam = isAllTeams();
   const dis = (ok) => ok ? "" : "disabled";
-  $("adminOut").innerHTML = `
-    <div class="sec"><span>Individual participants (${I.length})</span>
-      <span class="acts"><button class="btn ghost sm" type="button" data-dl="ind-csv" ${dis(I.length)}>Download CSV</button>
-      <button class="btn ghost sm" type="button" data-dl="ind-xlsx" ${dis(I.length && xlsxReady())}>Download Excel</button></span></div>
-    ${indListTable(I, showTeam)}
-    <div class="sec"><span>Groups (${G.length})</span>
-      <span class="acts"><button class="btn ghost sm" type="button" data-dl="grp-csv" ${dis(G.length)}>Download CSV</button>
-      <button class="btn ghost sm" type="button" data-dl="grp-xlsx" ${dis(G.length && xlsxReady())}>Download Excel</button></span></div>
-    ${grpListCards(G, showTeam)}`;
+  $("adminOut").innerHTML = CATS.map(cat => {
+    const I = indsFor(cat.key), G = grpsFor(cat.key);
+    return `<div style="margin-bottom:28px">
+      <h2 class="dash-cat-title">${cat.label}</h2>
+      <div class="sec"><span>Individual participants (${I.length})</span>
+        <span class="acts"><button class="btn ghost sm" type="button" data-dl="${cat.key}|ind|csv" ${dis(I.length)}>Download CSV</button>
+        <button class="btn ghost sm" type="button" data-dl="${cat.key}|ind|xlsx" ${dis(I.length && xlsxReady())}>Download Excel</button></span></div>
+      ${indListTable(I, showTeam)}
+      <div class="sec"><span>Groups (${G.length})</span>
+        <span class="acts"><button class="btn ghost sm" type="button" data-dl="${cat.key}|grp|csv" ${dis(G.length)}>Download CSV</button>
+        <button class="btn ghost sm" type="button" data-dl="${cat.key}|grp|xlsx" ${dis(G.length && xlsxReady())}>Download Excel</button></span></div>
+      ${grpListCards(G, showTeam)}
+    </div>`;
+  }).join("");
 }
 
 // Export: only the Class cell changes, to "Year, Class" (e.g. "3rd Year, Bcom Finance").
 // Column layout and the Members format are unchanged. Team column shows each row's own team.
-function indRows() {
+function indRows(cat) {
   const rows = [["Name", "Class", "Team", "Competition"]];
-  scopeInds().forEach(p =>
+  indsFor(cat).forEach(p =>
     rows.push([p.name, exportClass(p.cls, p.year), teamName(p.team), p.comps.join(", ")]));
   return rows;
 }
 
-function grpRows() {
+function grpRows(cat) {
   const rows = [["Team Leader", "Leader Class", "Members", "Team Name", "Competition"]];
-  scopeGrps().forEach(g =>
+  grpsFor(cat).forEach(g =>
     rows.push([
       g.leader,
       exportClass(g.leaderCls, g.leaderYear),
@@ -438,11 +459,11 @@ $("teamSel").addEventListener("change", () => { adminTeam = $("teamSel").value; 
 $("adminOut").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-dl]");
   if (!b) return;
-  const [kind, fmt] = b.dataset.dl.split("-");
+  const [cat, kind, fmt] = b.dataset.dl.split("|");
   const isInd = kind === "ind";
-  const rows = isInd ? indRows() : grpRows();
+  const rows = isInd ? indRows(cat) : grpRows(cat);
   const scopeName = isAllTeams() ? "All Teams" : teamName(Number(adminTeam));
-  const base = `${scopeName} - ${isInd ? "Individual" : "Group"} Registrations`;
+  const base = `${scopeName} - ${CAT_LABEL[cat]} - ${isInd ? "Individual" : "Group"} Registrations`;
   let blob, filename;
   if (fmt === "xlsx") {
     const wb = XLSX.utils.book_new();

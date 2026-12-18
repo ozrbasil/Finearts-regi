@@ -113,7 +113,7 @@ function cleanYears(v) {
   return [...new Set(list.map(clean).filter(Boolean))];
 }
 
-// Returns { cls, year } only if the class exists and the year is one of its years, otherwise null.
+// Returns { cls, year } only if the class exists, the year is one of its years, and the team may see the class. Otherwise null.
 async function pickClass(cls, year, team) {
   const name = clean(cls), y = clean(year);
   if (!name || !y) return null;
@@ -175,7 +175,7 @@ app.post("/api/login", wrap(async (req, res) => {
   });
 }));
 
-/* ----- Shared state (teams only see their own registrations) ----- */
+/* ----- Shared state (teams only see their own registrations and their visible classes) ----- */
 app.get("/api/state", requireAuth(), wrap(async (req, res) => {
   const isAdmin = req.user.role === "admin";
   const scope = isAdmin ? {} : { team: req.user.team };
@@ -187,6 +187,7 @@ app.get("/api/state", requireAuth(), wrap(async (req, res) => {
     isAdmin ? db.collection("teams").find({}).sort({ team: 1 }).toArray() : [],
     getSettings(),
   ]);
+  // Team lists are only sent to the admin.
   const toClient = (c) => { const out = strip(c); if (!isAdmin) delete out.teams; return out; };
   res.json({
     comps: comps.map(strip),
@@ -306,7 +307,7 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Removing a registration is allowed only while the admin has editing turned on, and only for the team's own entries.
+// Removing a registration is allowed only while the admin has editing turned on for the team, and only for the team's own entries.
 app.delete("/api/individuals/:id", requireAuth("team"), wrap(async (req, res) => {
   if (!(await getSettings()).editTeams.includes(req.user.team)) return bad(res, "Editing is turned off by the admin.", 403);
   const r = await db.collection("individuals").deleteOne({ _id: req.params.id, team: req.user.team });
@@ -380,7 +381,7 @@ app.delete("/api/competitions/:id", requireAuth("admin"), wrap(async (req, res) 
   res.json({ ok: true });
 }));
 
-/* ----- Admin: classes and years ----- */
+/* ----- Admin: classes, years and team visibility ----- */
 app.post("/api/classes", requireAuth("admin"), wrap(async (req, res) => {
   const name = clean(req.body.name), years = cleanYears(req.body.years);
   if (!name) return bad(res, "Class name is required.");

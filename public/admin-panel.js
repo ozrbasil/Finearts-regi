@@ -5,6 +5,7 @@ let settings = { editingEnabled: false, registrationOpen: true };
 let lastState = "";
 let adminTeam = "", compTab = "individual", compCat = "games", editingId = null, pendingDel = null;
 let editingClassId = null;
+let showClassId = null; // class whose team checkboxes are open
 let pendingClassDel = null, pendingYearDel = null;
 let editingTeam = null, pendingReset = false;
 
@@ -78,6 +79,16 @@ function parseYears(text) {
   return [...new Set(text.split(",").map(s => s.trim()).filter(Boolean))];
 }
 
+// Teams that can see a class. A class with no team list is shown to every team.
+const TEAM_NUMBERS = [1, 2, 3, 4];
+const teamsOf = (c) => c.teams || TEAM_NUMBERS;
+const teamsLabel = (c) => {
+  const t = teamsOf(c);
+  if (t.length === TEAM_NUMBERS.length) return "All teams";
+  if (!t.length) return "No team";
+  return t.map(teamName).join(", ");
+};
+
 function renderClasses() {
   $("classList").innerHTML = classes.length ? classes.map(c => {
     if (editingClassId === c.id) return `<div class="item" style="flex-wrap:wrap;gap:8px">
@@ -94,11 +105,20 @@ function renderClasses() {
       return `<span class="chip">${esc(y)}${removeBtn}</span>`;
     }).join("");
 
-    return `<div class="item" style="flex-wrap:wrap;gap:8px">
-      <span style="flex:1;min-width:160px"><strong>${esc(c.name)}</strong></span>
+    const row = `<div class="item" style="flex-wrap:wrap;gap:8px">
+      <span style="flex:1;min-width:160px"><strong>${esc(c.name)}</strong><br><span class="hint">Shown to: ${esc(teamsLabel(c))}</span></span>
       <div class="chips">${yearChips}</div>
-      <div class="acts"><button class="btn ghost sm" type="button" data-cact="edit" data-id="${c.id}">Edit</button>
+      <div class="acts"><button class="btn ghost sm" type="button" data-cact="show" data-id="${c.id}">${showClassId === c.id ? "Hide" : "Show"}</button>
+      <button class="btn ghost sm" type="button" data-cact="edit" data-id="${c.id}">Edit</button>
       <button class="btn ghost sm danger" type="button" data-cact="delcls" data-id="${c.id}">${pendingClassDel === c.id ? "Confirm remove" : "Remove"}</button></div></div>`;
+
+    if (showClassId !== c.id) return row;
+    return `<div>${row}
+      <div class="item" style="flex-wrap:wrap;gap:12px;justify-content:flex-start;background:var(--panel2)">
+        <span class="hint">Show "${esc(c.name)}" to:</span>
+        ${TEAM_NUMBERS.map(n => `<label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--text)"><input type="checkbox" class="teamTick" value="${n}"${teamsOf(c).includes(n) ? " checked" : ""} style="width:auto;flex:none"> ${teamName(n)}</label>`).join("")}
+        <div class="acts"><button class="btn sm" type="button" data-cact="teamsave" data-id="${c.id}">Save</button>
+        <button class="btn ghost sm" type="button" data-cact="teamcancel">Cancel</button></div></div></div>`;
   }).join("") : `<div class="empty" style="border:0">No classes yet. Add one below.</div>`;
 }
 
@@ -294,6 +314,20 @@ $("classList").addEventListener("click", async (e) => {
 
   if (act === "edit") { editingClassId = id; renderClasses(); $("clsEditName")?.focus(); return; }
   if (act === "cancel") { editingClassId = null; renderClasses(); return; }
+
+  if (act === "show") { showClassId = showClassId === id ? null : id; renderClasses(); return; }
+  if (act === "teamcancel") { showClassId = null; renderClasses(); return; }
+  if (act === "teamsave") {
+    const teams = [...document.querySelectorAll(".teamTick:checked")].map(i => Number(i.value));
+    try {
+      await api("PATCH", "/api/classes/" + id, { name: cls.name, years: cls.years, teams });
+      showClassId = null;
+      toast("Class visibility saved");
+      await refresh();
+    } catch (err) { toast(err.message); }
+    renderClasses();
+    return;
+  }
 
   if (act === "save") {
     const name = $("clsEditName").value.trim();

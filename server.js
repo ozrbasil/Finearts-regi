@@ -21,6 +21,28 @@ const DEFAULT_COMPS = [
   { type: "individual", category: "games", name: "Cartoon Writing", order: 5 },
   { type: "group", category: "games", name: "Mappillappattu", order: 1 },
 ];
+// Classes and their years, in the order shown to users (Group 1 to Group 4).
+const DEFAULT_CLASSES = [
+  { name: "B.A. Sociology", years: ["1st", "2nd", "3rd"] },
+  { name: "Bcom CA", years: ["1st", "2nd", "3rd"] },
+  { name: "B.Sc. AI", years: ["1st", "2nd"] },
+  { name: "BSW", years: ["1st"] },
+  { name: "B.A. English", years: ["1st", "2nd", "3rd"] },
+  { name: "M.A. English", years: ["2nd"] },
+  { name: "B.Sc. CS", years: ["1st", "2nd", "3rd"] },
+  { name: "Bcom Finance", years: ["1st", "2nd", "3rd"] },
+  { name: "M.Com", years: ["2nd"] },
+  { name: "Bcom Taxation", years: ["1st", "2nd", "3rd"] },
+  { name: "B.Sc. Microbiology", years: ["1st", "2nd", "3rd"] },
+  { name: "B.Sc. Physics", years: ["2nd", "3rd"] },
+  { name: "B.A. Economics", years: ["1st", "2nd", "3rd"] },
+  { name: "B.Sc. Chemistry", years: ["1st", "2nd"] },
+  { name: "M.Sc. Chemistry", years: ["1st", "2nd"] },
+  { name: "B.Sc. Psychology", years: ["1st", "2nd", "3rd"] },
+  { name: "M.Sc. Psychology", years: ["1st", "2nd"] },
+  { name: "BBA", years: ["1st", "2nd", "3rd"] },
+  { name: "BCA", years: ["1st", "2nd", "3rd"] },
+];
 // Usernames are not secret. Passwords come from TEAMn_PASSWORD env vars, or are set in the admin Teams page.
 const DEFAULT_TEAMS = [
   { team: 1, username: "artcrew_01" },
@@ -379,6 +401,11 @@ async function seed() {
   await comps.updateMany({ category: { $exists: false } }, { $set: { category: "games" } });
   if ((await comps.estimatedDocumentCount()) === 0) {
     await comps.insertMany(DEFAULT_COMPS.map(c => ({ _id: newId(), ...c, createdAt: Date.now() })));
+  }
+  // Classes are seeded only into an empty database. Existing classes are never changed here.
+  const classes = db.collection("classes");
+  if ((await classes.estimatedDocumentCount()) === 0) {
+    await classes.insertMany(DEFAULT_CLASSES.map((c, i) => ({ _id: newId(), ...c, order: i + 1, createdAt: Date.now() })));
   }
   await db.collection("settings").updateOne(
     { _id: SETTINGS_ID },

@@ -3,7 +3,7 @@
 @font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-Medium.ttf) format("truetype");font-weight:500;font-style:normal;font-display:swap}
 @font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-SemiBold.ttf) format("truetype");font-weight:600;font-style:normal;font-display:swap}
 @font-face{font-family:"Space Grotesk";src:url(fonts/SpaceGrotesk-Bold.ttf) format("truetype");font-weight:700;font-style:normal;font-display:swap}
-:root{--bg:#0f0f12;--panel:#18181f;--panel2:#202029;--line:#2e2e39;--text:#ffffff;--lime:#b4ff00;--muted:#9c9cab;--accent:#93008d;--ink:#1a1206;--danger:#ff7070;--ok:#6fd49a;color-scheme:dark}
+:root{--bg:#000000;--panel:#18181f;--panel2:#202029;--line:#2e2e39;--text:#ffffff;--lime:#b4ff00;--muted:#9c9cab;--accent:#93008d;--ink:#1a1206;--danger:#ff7070;--ok:#6fd49a;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--text);font:300 15px/1.5 "Space Grotesk",system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}

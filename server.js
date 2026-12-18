@@ -50,6 +50,7 @@ const DEFAULT_TEAMS = [
   { team: 3, username: "rhythm_03" },
   { team: 4, username: "canvas_04" },
 ];
+const ALL_TEAMS = DEFAULT_TEAMS.map(t => t.team);
 
 let db;
 const newId = () => crypto.randomUUID();
@@ -90,6 +91,16 @@ async function nameTaken(name, type, exceptId) {
   return all.some(c => c._id !== exceptId && c.name.toLowerCase() === name.toLowerCase());
 }
 
+// Returns the team numbers as a unique array of known teams, or null if the input is not valid.
+function cleanTeams(v) {
+  if (!Array.isArray(v)) return null;
+  const list = [...new Set(v.map(Number))];
+  return list.every(n => ALL_TEAMS.includes(n)) ? list : null;
+}
+
+// A class without a team list (older records) is shown to every team.
+const visibleTo = (team) => (c) => !c.teams || c.teams.includes(team);
+
 async function classNameTaken(name, exceptId) {
   const all = await db.collection("classes").find({}).toArray();
   return all.some(c => c._id !== exceptId && c.name.toLowerCase() === name.toLowerCase());
@@ -101,12 +112,12 @@ function cleanYears(v) {
   return [...new Set(list.map(clean).filter(Boolean))];
 }
 
-// Returns { cls, year } only if the class exists and the year is one of its years, otherwise null.
-async function pickClass(cls, year) {
+// Returns { cls, year } only if the class exists, the year is one of its years, and the team may see the class. Otherwise null.
+async function pickClass(cls, year, team) {
   const name = clean(cls), y = clean(year);
   if (!name || !y) return null;
   const doc = await db.collection("classes").findOne({ name, years: y });
-  return doc ? { cls: name, year: y } : null;
+  return doc && visibleTo(team)(doc) ? { cls: name, year: y } : null;
 }
 
 async function getSettings() {
@@ -117,10 +128,10 @@ async function getSettings() {
   };
 }
 
-async function checkIndividual(body) {
+async function checkIndividual(body, team) {
   const name = clean(body.name);
   if (!name) return { error: "Name is required." };
-  const picked = await pickClass(body.cls, body.year);
+  const picked = await pickClass(body.cls, body.year, team);
   if (!picked) return { error: "Choose a valid class and year." };
   const comps = await pickComps(body.comps, "individual");
   if (!comps) return { error: "Choose valid competitions." };
@@ -150,7 +161,7 @@ app.post("/api/login", wrap(async (req, res) => {
   });
 }));
 
-/* ----- Shared state (teams only see their own registrations) ----- */
+/* ----- Shared state (teams only see their own registrations and their visible classes) ----- */
 app.get("/api/state", requireAuth(), wrap(async (req, res) => {
   const isAdmin = req.user.role === "admin";
   const scope = isAdmin ? {} : { team: req.user.team };
@@ -162,9 +173,11 @@ app.get("/api/state", requireAuth(), wrap(async (req, res) => {
     isAdmin ? db.collection("teams").find({}).sort({ team: 1 }).toArray() : [],
     getSettings(),
   ]);
+  // Team lists are only sent to the admin.
+  const toClient = (c) => { const out = strip(c); if (!isAdmin) delete out.teams; return out; };
   res.json({
     comps: comps.map(strip),
-    classes: classes.map(strip),
+    classes: (isAdmin ? classes : classes.filter(visibleTo(req.user.team))).map(toClient),
     inds: inds.map(strip),
     grps: grps.map(strip),
     teams: teams.map(t => ({ team: t.team, username: t.username })),
@@ -175,7 +188,7 @@ app.get("/api/state", requireAuth(), wrap(async (req, res) => {
 /* ----- Team: registrations ----- */
 app.post("/api/individuals", requireAuth("team"), wrap(async (req, res) => {
   if (!(await getSettings()).registrationOpen) return bad(res, "Registration is stopped by the admin.", 403);
-  const r = await checkIndividual(req.body);
+  const r = await checkIndividual(req.body, req.user.team);
   if (r.error) return bad(res, r.error);
   await db.collection("individuals").insertOne({ _id: newId(), team: req.user.team, ...r.value, createdAt: Date.now() });
   res.status(201).json({ ok: true });
@@ -186,7 +199,7 @@ app.patch("/api/individuals/:id", requireAuth("team"), wrap(async (req, res) => 
   const doc = await col.findOne({ _id: req.params.id, team: req.user.team });
   if (!doc) return bad(res, "Participant not found.", 404);
   if (!(await getSettings()).editingEnabled) return bad(res, "Editing is turned off by the admin.", 403);
-  const r = await checkIndividual(req.body);
+  const r = await checkIndividual(req.body, req.user.team);
   if (r.error) return bad(res, r.error);
   await col.updateOne({ _id: doc._id }, { $set: r.value });
   res.json({ ok: true });
@@ -195,7 +208,7 @@ app.patch("/api/individuals/:id", requireAuth("team"), wrap(async (req, res) => 
 app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
   if (!(await getSettings()).registrationOpen) return bad(res, "Registration is stopped by the admin.", 403);
   const leader = clean(req.body.leader);
-  const leaderClass = await pickClass(req.body.leaderCls, req.body.leaderYear);
+  const leaderClass = await pickClass(req.body.leaderCls, req.body.leaderYear, req.user.team);
   if (!leader || !leaderClass) return bad(res, "Team leader name, class and year are required.");
 
   const rows = (Array.isArray(req.body.members) ? req.body.members : [])
@@ -205,7 +218,7 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
   const members = [];
   for (const m of rows) {
     const name = clean(m?.name);
-    const pc = await pickClass(m?.cls, m?.year);
+    const pc = await pickClass(m?.cls, m?.year, req.user.team);
     if (!name || !pc) return bad(res, "Each member needs a name, class and year.");
     members.push({ name, cls: pc.cls, year: pc.year });
   }
@@ -238,7 +251,7 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
   if (!(await getSettings()).editingEnabled) return bad(res, "Editing is turned off by the admin.", 403);
 
   const leader = clean(req.body.leader);
-  const leaderClass = await pickClass(req.body.leaderCls, req.body.leaderYear);
+  const leaderClass = await pickClass(req.body.leaderCls, req.body.leaderYear, req.user.team);
   if (!leader || !leaderClass) return bad(res, "Team leader name, class and year are required.");
 
   // The list sent back is the complete member list: members left out are removed, edited ones are updated, new ones are added.
@@ -248,7 +261,7 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
   const members = [];
   for (let i = 0; i < edits.length; i++) {
     const name = clean(edits[i]?.name);
-    const pc = await pickClass(edits[i]?.cls, edits[i]?.year);
+    const pc = await pickClass(edits[i]?.cls, edits[i]?.year, req.user.team);
     if (!name || !pc) return bad(res, "Each member needs a name, class and year.");
     members.push({ name, cls: pc.cls, year: pc.year });
   }
@@ -336,14 +349,16 @@ app.delete("/api/competitions/:id", requireAuth("admin"), wrap(async (req, res) 
   res.json({ ok: true });
 }));
 
-/* ----- Admin: classes and years ----- */
+/* ----- Admin: classes, years and team visibility ----- */
 app.post("/api/classes", requireAuth("admin"), wrap(async (req, res) => {
   const name = clean(req.body.name), years = cleanYears(req.body.years);
   if (!name) return bad(res, "Class name is required.");
   if (!years.length) return bad(res, "Add at least one year.");
   if (await classNameTaken(name, null)) return bad(res, "That class already exists.", 409);
+  const teams = req.body.teams === undefined ? ALL_TEAMS : cleanTeams(req.body.teams);
+  if (!teams) return bad(res, "Choose valid teams.");
   const order = (await db.collection("classes").countDocuments({})) + 1;
-  await db.collection("classes").insertOne({ _id: newId(), name, years, order, createdAt: Date.now() });
+  await db.collection("classes").insertOne({ _id: newId(), name, years, teams, order, createdAt: Date.now() });
   res.status(201).json({ ok: true });
 }));
 
@@ -355,7 +370,13 @@ app.patch("/api/classes/:id", requireAuth("admin"), wrap(async (req, res) => {
   if (!name) return bad(res, "Class name cannot be empty.");
   if (!years.length) return bad(res, "Add at least one year.");
   if (await classNameTaken(name, doc._id)) return bad(res, "That class already exists.", 409);
-  await col.updateOne({ _id: doc._id }, { $set: { name, years } });
+  const $set = { name, years };
+  if (req.body.teams !== undefined) {
+    const teams = cleanTeams(req.body.teams);
+    if (!teams) return bad(res, "Choose valid teams.");
+    $set.teams = teams;
+  }
+  await col.updateOne({ _id: doc._id }, { $set });
   res.json({ ok: true });
 }));
 
@@ -404,8 +425,10 @@ async function seed() {
   }
   // Classes are seeded only into an empty database. Existing classes are never changed here.
   const classes = db.collection("classes");
+  // Classes created before team visibility existed are shown to every team.
+  await classes.updateMany({ teams: { $exists: false } }, { $set: { teams: ALL_TEAMS } });
   if ((await classes.estimatedDocumentCount()) === 0) {
-    await classes.insertMany(DEFAULT_CLASSES.map((c, i) => ({ _id: newId(), ...c, order: i + 1, createdAt: Date.now() })));
+    await classes.insertMany(DEFAULT_CLASSES.map((c, i) => ({ _id: newId(), ...c, teams: ALL_TEAMS, order: i + 1, createdAt: Date.now() })));
   }
   await db.collection("settings").updateOne(
     { _id: SETTINGS_ID },

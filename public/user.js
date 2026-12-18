@@ -154,16 +154,37 @@ function addMemberRow() {
   $("memberList").appendChild(row);
 }
 
-function indTable(I, canEdit) {
+/* ----- Dashboard: Games and Athletics each list their own registrations ----- */
+// Category of a competition. A name the admin has since removed falls back to Games, so it is never hidden.
+function catOf(type, name) {
+  const c = comps.find(x => x.type === type && x.name === name);
+  return c ? compCat(c) : "games";
+}
+
+// This team's registrations that have at least one competition in the category.
+function regsFor(cat) {
+  const t = session.team;
+  const I = inds.filter(x => x.team === t && x.comps.some(n => catOf("individual", n) === cat)).sort(byOrder);
+  const G = grps.filter(x => x.team === t && x.comps.some(n => catOf("group", n) === cat));
+  return { I, G };
+}
+
+// Only the competitions of this category are listed in the table. Editing still shows the whole record.
+const shownComps = (names, type, cat) => names.filter(n => catOf(type, n) === cat);
+
+// Edit state is keyed by category and id, so a record listed in two categories opens in one place only.
+const regKey = (cat, id) => cat + "|" + id;
+
+function indTable(I, cat, canEdit) {
   if (!I.length) return `<div class="empty">No individual participants yet.</div>`;
   return `<div class="table-wrap"><table><thead><tr><th>#</th><th>Name</th><th>Class</th><th>Competitions</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
-    ${I.map((p, i) => canEdit && editingIndId === p.id ? editRow(p, i) : `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
-    <td><div class="chips">${p.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
-    ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-ind-act="edit" data-id="${p.id}">Edit</button><button class="btn ghost sm danger" type="button" data-ind-act="remove" data-id="${p.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
+    ${I.map((p, i) => canEdit && editingIndId === regKey(cat, p.id) ? editRow(p, i, cat) : `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
+    <td><div class="chips">${shownComps(p.comps, "individual", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
+    ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-ind-act="edit" data-cat="${cat}" data-id="${p.id}">Edit</button><button class="btn ghost sm danger" type="button" data-ind-act="remove" data-cat="${cat}" data-id="${p.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
 }
 
-function editRow(p, i) {
+function editRow(p, i, cat) {
   return `<tr>
     <td>${i + 1}</td>
     <td><input type="text" id="eName" value="${esc(p.name)}"></td>
@@ -171,22 +192,22 @@ function editRow(p, i) {
       <select id="eCls" class="clsSel">${clsOptions(p.cls)}</select>
       <select id="eYr" class="yrSel">${yearOptions(p.cls, p.year)}</select></span></td>
     <td>${compBoxes("individual", "eComp", p.comps)}</td>
-    <td><div class="acts"><button class="btn sm" type="button" data-ind-act="save" data-id="${p.id}">Save</button>
-    <button class="btn ghost sm" type="button" data-ind-act="cancel">Cancel</button></div></td></tr>`;
+    <td><div class="acts"><button class="btn sm" type="button" data-ind-act="save" data-cat="${cat}" data-id="${p.id}">Save</button>
+    <button class="btn ghost sm" type="button" data-ind-act="cancel" data-cat="${cat}">Cancel</button></div></td></tr>`;
 }
 
-function grpCards(G, canEdit) {
+function grpCards(G, cat, canEdit) {
   if (!G.length) return `<div class="empty">No groups registered yet.</div>`;
   return `<div class="table-wrap"><table><thead><tr><th>Team Leader</th><th>Class</th><th>Members</th><th>Competitions</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
-    ${G.map(g => canEdit && editingGrpId === g.id ? grpEditRow(g) : `<tr><td>${esc(g.leader)}</td><td>${esc(classLabel(g.leaderCls, g.leaderYear))}</td>
+    ${G.map(g => canEdit && editingGrpId === regKey(cat, g.id) ? grpEditRow(g, cat) : `<tr><td>${esc(g.leader)}</td><td>${esc(classLabel(g.leaderCls, g.leaderYear))}</td>
     <td>${g.members.map(m => `<div>${esc(m.name)} <span class="hint">· ${esc(classLabel(m.cls, m.year))}</span></div>`).join("")}</td>
-    <td><div class="chips">${g.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
-    ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-grp-act="edit" data-id="${g.id}">Edit</button><button class="btn ghost sm danger" type="button" data-grp-act="remove" data-id="${g.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
+    <td><div class="chips">${shownComps(g.comps, "group", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
+    ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-grp-act="edit" data-cat="${cat}" data-id="${g.id}">Edit</button><button class="btn ghost sm danger" type="button" data-grp-act="remove" data-cat="${cat}" data-id="${g.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
 }
 
 // Names, classes, years, members and competitions can change. Competitions this team already holds in another group are disabled.
-function grpEditRow(g) {
+function grpEditRow(g, cat) {
   // Competitions this team already holds in another group are greyed out.
   const takenElsewhere = new Set(grps.filter(x => x.team === g.team && x.id !== g.id).flatMap(x => x.comps));
   const compBoxesHtml = compBoxes("group", "gComp", g.comps, n => takenElsewhere.has(n));
@@ -203,8 +224,8 @@ function grpEditRow(g) {
         <button type="button" class="btn ghost sm danger" data-gem-act="removeMember" aria-label="Remove member">✕</button></div>`).join("")}</div>
       <div style="margin-top:6px"><button type="button" class="btn ghost sm" data-grp-act="addmem">+ Add member</button></div></td>
     <td>${compBoxesHtml}</td>
-    <td><div class="acts"><button class="btn sm" type="button" data-grp-act="save" data-id="${g.id}">Save</button>
-    <button class="btn ghost sm" type="button" data-grp-act="cancel">Cancel</button></div></td></tr>`;
+    <td><div class="acts"><button class="btn sm" type="button" data-grp-act="save" data-cat="${cat}" data-id="${g.id}">Save</button>
+    <button class="btn ghost sm" type="button" data-grp-act="cancel" data-cat="${cat}">Cancel</button></div></td></tr>`;
 }
 
 // A blank row for a member the user is adding during an edit. It can be removed again before saving.
@@ -224,13 +245,21 @@ function renderDash() {
   if (!session) return;
   const t = session.team;
   if (!settings.editingEnabled) { editingIndId = null; editingGrpId = null; }
-  const I = inds.filter(x => x.team === t).sort(byOrder), G = grps.filter(x => x.team === t);
+  const allI = inds.filter(x => x.team === t), allG = grps.filter(x => x.team === t);
   $("dashLead").textContent = "Showing registrations for " + teamName(t) + " only.";
-  $("sInd").textContent = I.length;
-  $("sGrp").textContent = G.length;
-  $("sReg").textContent = I.length + G.length;
-  $("dashInd").innerHTML = indTable(I, settings.editingEnabled);
-  $("dashGrp").innerHTML = grpCards(G, settings.editingEnabled);
+  $("sInd").textContent = allI.length;
+  $("sGrp").textContent = allG.length;
+  $("sReg").textContent = allI.length + allG.length;
+  $("dashRegs").innerHTML = CATS.map(cat => {
+    const { I, G } = regsFor(cat.key);
+    return `<div class="dash-cat">
+      <h2 class="dash-cat-title">${cat.label}</h2>
+      <h3 class="sec">Individual participants</h3>
+      ${indTable(I, cat.key, settings.editingEnabled)}
+      <h3 class="sec">Groups</h3>
+      ${grpCards(G, cat.key, settings.editingEnabled)}
+    </div>`;
+  }).join("");
 }
 
 /* ----- Events ----- */
@@ -304,17 +333,17 @@ $("grpForm").addEventListener("submit", async (e) => {
   } catch (err) { toast(err.message); }
 });
 
-$("dashInd").addEventListener("click", async (e) => {
+$("dashRegs").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-ind-act]");
   if (!b) return;
-  const act = b.dataset.indAct, id = b.dataset.id;
-  if (act === "edit") { editingIndId = id; renderDash(); return; }
+  const act = b.dataset.indAct, id = b.dataset.id, key = regKey(b.dataset.cat, id);
+  if (act === "edit") { editingIndId = key; renderDash(); return; }
   if (act === "cancel") { editingIndId = null; renderDash(); return; }
   if (act === "remove") {
     if (!confirm("Remove this participant and all their competitions? This cannot be undone.")) return;
     try {
       await api("DELETE", "/api/individuals/" + id);
-      if (editingIndId === id) editingIndId = null;
+      if (editingIndId === key) editingIndId = null;
       toast("Participant removed");
       await refresh();
     } catch (err) { toast(err.message); }
@@ -338,7 +367,7 @@ $("dashInd").addEventListener("click", async (e) => {
   }
 });
 
-$("dashGrp").addEventListener("click", async (e) => {
+$("dashRegs").addEventListener("click", async (e) => {
   const rm = e.target.closest("button[data-gem-act='removeMember']");
   if (rm) {
     const list = rm.closest(".gemList");
@@ -348,20 +377,20 @@ $("dashGrp").addEventListener("click", async (e) => {
   }
   const b = e.target.closest("button[data-grp-act]");
   if (!b) return;
-  const act = b.dataset.grpAct, id = b.dataset.id;
+  const act = b.dataset.grpAct, id = b.dataset.id, key = regKey(b.dataset.cat, id);
   if (act === "addmem") {
     const list = b.closest("td").querySelector(".gemList");
     if (list.querySelectorAll(".gemRow").length >= MAX_MEMBERS) return toast("Maximum " + MAX_MEMBERS + " members per group");
     list.appendChild(newGemRow());
     return;
   }
-  if (act === "edit") { editingGrpId = id; renderDash(); return; }
+  if (act === "edit") { editingGrpId = key; renderDash(); return; }
   if (act === "cancel") { editingGrpId = null; renderDash(); return; }
   if (act === "remove") {
     if (!confirm("Remove this group? This cannot be undone.")) return;
     try {
       await api("DELETE", "/api/groups/" + id);
-      if (editingGrpId === id) editingGrpId = null;
+      if (editingGrpId === key) editingGrpId = null;
       toast("Group removed");
       await refresh();
     } catch (err) { toast(err.message); }

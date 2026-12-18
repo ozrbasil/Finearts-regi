@@ -359,4 +359,78 @@ app.patch("/api/classes/:id", requireAuth("admin"), wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-app.delete("/api/classes/:id",
+app.delete("/api/classes/:id", requireAuth("admin"), wrap(async (req, res) => {
+  const r = await db.collection("classes").deleteOne({ _id: req.params.id });
+  if (!r.deletedCount) return bad(res, "Class not found.", 404);
+  res.json({ ok: true });
+}));
+
+/* ----- Admin: team logins ----- */
+app.patch("/api/teams/:n", requireAuth("admin"), wrap(async (req, res) => {
+  const n = Number(req.params.n);
+  if (!DEFAULT_TEAMS.some(t => t.team === n)) return bad(res, "Team not found.", 404);
+  const username = clean(req.body.username);
+  const password = String(req.body.password ?? "");
+  if (!/^[A-Za-z0-9_]{3,}$/.test(username)) return bad(res, "Username: letters, numbers or _ (min 3)");
+  if (password && password.length < 4) return bad(res, "Password must be at least 4 characters");
+
+  const teams = db.collection("teams");
+  const existing = await teams.findOne({ _id: `team${n}` });
+  if (!existing && !password) return bad(res, "Set a password for this team.");
+
+  const update = { team: n, username };
+  if (password) update.passwordHash = await bcrypt.hash(password, 12);
+  try {
+    await teams.updateOne({ _id: `team${n}` }, { $set: update }, { upsert: true });
+  } catch (err) {
+    if (err.code === 11000) return bad(res, "That username is already used.", 409);
+    throw err;
+  }
+  res.json({ ok: true });
+}));
+
+app.use((err, _req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "Could not save. Please try again." });
+});
+
+/* ----- Startup: connect, seed missing defaults, listen ----- */
+async function seed() {
+  const comps = db.collection("competitions");
+  // Competitions created before categories existed are shown under Games.
+  await comps.updateMany({ category: { $exists: false } }, { $set: { category: "games" } });
+  if ((await comps.estimatedDocumentCount()) === 0) {
+    await comps.insertMany(DEFAULT_COMPS.map(c => ({ _id: newId(), ...c, createdAt: Date.now() })));
+  }
+  // Classes are seeded only into an empty database. Existing classes are never changed here.
+  const classes = db.collection("classes");
+  if ((await classes.estimatedDocumentCount()) === 0) {
+    await classes.insertMany(DEFAULT_CLASSES.map((c, i) => ({ _id: newId(), ...c, order: i + 1, createdAt: Date.now() })));
+  }
+  await db.collection("settings").updateOne(
+    { _id: SETTINGS_ID },
+    { $setOnInsert: { editingEnabled: false, registrationOpen: true } },
+    { upsert: true }
+  );
+  const teams = db.collection("teams");
+  await teams.createIndex({ username: 1 }, { unique: true });
+  for (const t of DEFAULT_TEAMS) {
+    const id = `team${t.team}`;
+    if (await teams.findOne({ _id: id })) continue;
+    const envPw = process.env[`TEAM${t.team}_PASSWORD`];
+    if (!envPw) console.warn(`TEAM${t.team}_PASSWORD not set. Set ${t.username}'s password from the admin Teams page.`);
+    const passwordHash = await bcrypt.hash(envPw || crypto.randomBytes(16).toString("hex"), 12);
+    await teams.insertOne({ _id: id, team: t.team, username: t.username, passwordHash });
+  }
+}
+
+(async () => {
+  const client = new MongoClient(MONGODB_URI);
+  await client.connect();
+  db = client.db(DB_NAME);
+  await seed();
+  app.listen(PORT, () => console.log(`Fine Arts Registration listening on port ${PORT}`));
+})().catch((err) => {
+  console.error("Startup failed:", err);
+  process.exit(1);
+});

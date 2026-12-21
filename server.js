@@ -100,8 +100,8 @@ function cleanTeams(v) {
   return list.every(n => ALL_TEAMS.includes(n)) ? list : null;
 }
 
-// Total members a group competition needs, including the team leader (2 to 50), or null if invalid.
-const parseTotal = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 2 && n <= 50 ? n : null; };
+// Most team members (not counting the leader) a group competition allows (1 to 50), or null if invalid.
+const parseTotal = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 50 ? n : null; };
 
 // Maximum groups allowed for a group competition (1 to 200). Blank means no limit (null). Invalid returns undefined.
 const parseMax = (v) => {
@@ -132,11 +132,11 @@ async function checkGroupCapacity(comps, exceptId) {
 // Checks the group's size against every chosen group competition that has a total set.
 // memberCount is the number of members other than the leader. Returns an error message or null.
 async function checkGroupSize(comps, memberCount) {
-  const total = memberCount + 1;
+  if (memberCount < 1) return "Add at least one team member.";
   const sized = await db.collection("competitions")
     .find({ type: "group", name: { $in: comps }, totalMembers: { $exists: true, $ne: null } }).toArray();
-  const wrong = sized.find(c => total > c.totalMembers);
-  return wrong ? `${wrong.name} allows at most ${wrong.totalMembers} members including the team leader.` : null;
+  const wrong = sized.find(c => memberCount > c.totalMembers);
+  return wrong ? `${wrong.name} allows at most ${wrong.totalMembers} team members.` : null;
 }
 
 // A class without a team list (older records) is shown to every team.
@@ -183,17 +183,25 @@ async function stoppedCategories(type, names, closedCats) {
 const stoppedMessage = (cats) =>
   `Registration is stopped by the admin for: ${cats.map(c => c[0].toUpperCase() + c.slice(1)).join(", ")}.`;
 
-async function checkIndividual(body, team) {
+// One competition per registration. A participant is identified by name, class and year within a team:
+// across all their registrations they can take up to MAX_IND items, of which at most MAX_ATH are Athletics.
+async function checkIndividual(body, team, exceptId = null) {
   const name = clean(body.name);
   if (!name) return { error: "Name is required." };
   const picked = await pickClass(body.cls, body.year, team);
   if (!picked) return { error: "Choose a valid class and year." };
   const comps = await pickComps(body.comps, "individual");
   if (!comps) return { error: "Choose valid competitions." };
-  if (!comps.length) return { error: "Choose at least one competition." };
-  if (comps.length > MAX_IND) return { error: "Maximum 4 items per participant." };
-  const athletics = await db.collection("competitions").countDocuments({ type: "individual", category: "athletics", name: { $in: comps } });
-  if (athletics > MAX_ATH) return { error: "Maximum 3 athletics items per participant." };
+  if (comps.length !== 1) return { error: "Choose one competition for each registration." };
+
+  const athNames = new Set((await db.collection("competitions").find({ type: "individual", category: "athletics" }).toArray()).map(c => c.name));
+  const others = (await db.collection("individuals")
+    .find({ team, cls: picked.cls, year: picked.year, _id: { $ne: exceptId } }).toArray())
+    .filter(p => p.name.toLowerCase() === name.toLowerCase());
+  const items = others.reduce((n, p) => n + p.comps.length, 0);
+  const ath = others.reduce((n, p) => n + p.comps.filter(c => athNames.has(c)).length, 0);
+  if (items + 1 > MAX_IND) return { error: `This participant already has ${items} items (maximum ${MAX_IND}).` };
+  if (ath + (athNames.has(comps[0]) ? 1 : 0) > MAX_ATH) return { error: `This participant already has ${ath} Athletics items (maximum ${MAX_ATH}).` };
   return { value: { name, cls: picked.cls, year: picked.year, comps } };
 }
 
@@ -266,7 +274,7 @@ app.patch("/api/individuals/:id", requireAuth("team"), wrap(async (req, res) => 
   const doc = await col.findOne({ _id: req.params.id, team: req.user.team });
   if (!doc) return bad(res, "Participant not found.", 404);
   if (!(await getSettings()).editTeams.includes(req.user.team)) return bad(res, "Editing is turned off by the admin.", 403);
-  const r = await checkIndividual(req.body, req.user.team);
+  const r = await checkIndividual(req.body, req.user.team, doc._id);
   if (r.error) return bad(res, r.error);
   await col.updateOne({ _id: doc._id }, { $set: r.value });
   res.json({ ok: true });
@@ -290,7 +298,7 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
 
   const comps = await pickComps(req.body.comps, "group");
   if (!comps) return bad(res, "Choose valid group competitions.");
-  if (!comps.length) return bad(res, "Choose a group competition.");
+  if (comps.length !== 1) return bad(res, "Choose one group competition for each registration.");
   const sizeErr = await checkGroupSize(comps, members.length);
   if (sizeErr) return bad(res, sizeErr);
   const teamLimitErr = await checkTeamGroupLimit(req.user.team, comps.length, null, (await getSettings()).maxGroupsPerTeam);
@@ -316,7 +324,7 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
 }));
 
 // Editing a group changes the leader's name, class and year, each member's name, class and year, and the group competitions.
-// Team members are optional: the list sent back is the complete member list (members left out are removed).
+// Team members can be added, edited or removed (at least one must remain).
 app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
   const col = db.collection("groups");
   const doc = await col.findOne({ _id: req.params.id, team: req.user.team });
@@ -344,7 +352,7 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
   if (Array.isArray(req.body.comps)) {
     const picked = await pickComps(req.body.comps, "group");
     if (!picked) return bad(res, "Choose valid group competitions.");
-    if (!picked.length) return bad(res, "Choose a group competition.");
+    if (picked.length !== 1) return bad(res, "Choose one group competition for each registration.");
     const others = await db.collection("groups")
       .find({ team: req.user.team, _id: { $ne: doc._id }, comps: { $in: picked } }).toArray();
     if (others.length) {
@@ -431,7 +439,7 @@ app.post("/api/competitions", requireAuth("admin"), wrap(async (req, res) => {
   if (!name) return bad(res, "Name is required.");
   if (await nameTaken(name, type, null)) return bad(res, "That competition already exists.", 409);
   const totalMembers = type === "group" ? parseTotal(req.body.totalMembers) : null;
-  if (type === "group" && !totalMembers) return bad(res, "Enter the maximum members (2 to 50), including the team leader.");
+  if (type === "group" && !totalMembers) return bad(res, "Enter the maximum team members (1 to 50).");
   const maxGroups = type === "group" ? parseMax(req.body.maxGroups) : null;
   if (maxGroups === undefined) return bad(res, "Maximum groups must be a whole number from 1 to 200, or left blank.");
   const order = (await db.collection("competitions").countDocuments({ type, category })) + 1;
@@ -449,7 +457,7 @@ app.patch("/api/competitions/:id", requireAuth("admin"), wrap(async (req, res) =
   const $set = { name };
   if (doc.type === "group") {
     const totalMembers = parseTotal(req.body.totalMembers);
-    if (!totalMembers) return bad(res, "Enter the maximum members (2 to 50), including the team leader.");
+    if (!totalMembers) return bad(res, "Enter the maximum team members (1 to 50).");
     $set.totalMembers = totalMembers;
     const maxGroups = parseMax(req.body.maxGroups);
     if (maxGroups === undefined) return bad(res, "Maximum groups must be a whole number from 1 to 200, or left blank.");

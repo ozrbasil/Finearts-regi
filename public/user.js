@@ -139,7 +139,7 @@ function compOptions(type, cat, taken = () => false) {
 }
 
 function renderTeamForms() {
-  const taken = new Set(session ? grps.filter(g => g.team === session.team).flatMap(g => g.comps) : []);
+  const taken = new Set(session ? grps.filter(g => g.team === session.team).flatMap(g => g.comps).filter(onceOnly) : []);
   // Rebuild the dropdowns but keep whatever is already chosen.
   const fill = (sel, html) => { const v = sel.value; sel.innerHTML = html; sel.value = v; };
   fill($("iComp"), compOptions("individual", regCat));
@@ -148,6 +148,9 @@ function renderTeamForms() {
 }
 
 // Group competitions this team has already registered are greyed out so they cannot be picked again.
+// A group item with a maximum can be taken by the same team again (up to the maximum); other group items only once per team.
+const onceOnly = (n) => { const c = comps.find(x => x.type === "group" && x.name === n); return !(c && c.maxGroups); };
+
 function applyGroupTaken() {
   renderTeamForms();
 }
@@ -222,7 +225,7 @@ function grpCards(G, cat, canEdit) {
 // Names, classes, years, members and competitions can change. Competitions this team already holds in another group are disabled.
 function grpEditRow(g, cat) {
   // Competitions this team already holds in another group are greyed out.
-  const takenElsewhere = new Set(grps.filter(x => x.team === g.team && x.id !== g.id).flatMap(x => x.comps));
+  const takenElsewhere = new Set(grps.filter(x => x.team === g.team && x.id !== g.id).flatMap(x => x.comps).filter(onceOnly));
   const compBoxesHtml = compBoxes("group", "gComp", g.comps, n => takenElsewhere.has(n));
   return `<tr>
     <td><input type="text" id="geLeader" value="${esc(g.leader)}"></td>

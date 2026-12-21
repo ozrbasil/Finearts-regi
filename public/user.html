@@ -35,13 +35,9 @@
       </div>
 
       <form id="indForm" class="card" autocomplete="off">
-        <fieldset>
-          <legend>Choose option <span class="count" id="iCount">0 / 4</span></legend>
-          <div id="indChecks"></div>
-          <div class="hint" style="margin-top:10px">Choose 1 competition for each registration. A participant can take up to 4 items in total, and up to 3 Athletics items.</div>
-        </fieldset>
         <div class="row">
           <label>Participant name<input type="text" id="iName" required></label>
+          <label>Competition<select id="iComp" required></select></label>
           <span class="pair" style="display:contents">
             <label>Class<select id="iClass" class="clsSel" required></select></label>
             <label>Year<select id="iYr" class="yrSel" required></select></label>
@@ -52,8 +48,8 @@
 
       <form id="grpForm" class="card hidden" autocomplete="off">
         <fieldset>
-          <legend>Choose option</legend>
-          <div id="grpChecks"></div>
+          <legend>Group competition</legend>
+          <label>Competition<select id="gComp" required></select></label>
         </fieldset>
         <fieldset>
           <legend>Team leader</legend>

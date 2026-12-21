@@ -191,9 +191,9 @@ const regKey = (cat, id) => cat + "|" + id;
 function indTable(I, cat, canEdit) {
   if (!I.length) return `<div class="empty">No individual participants yet.</div>`;
   return `<div class="table-wrap"><table><thead><tr><th>Position</th><th>Name</th><th>Class</th><th>Competitions</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
-    ${I.map((p, i) => canEdit && editingIndId === regKey(cat, p.id) ? editRow(p, i, cat) : `<tr><td>${ord(i + 1)}</td><td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
-    <td><div class="chips">${shownComps(p.comps, "individual", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
-    ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-ind-act="edit" data-cat="${cat}" data-id="${p.id}">Edit</button><button class="btn ghost sm danger" type="button" data-ind-act="remove" data-cat="${cat}" data-id="${p.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
+    ${I.map((p, i) => canEdit && editingIndId === regKey(cat, p.id) ? editRow(p, i, cat) : `<tr><td data-label="Position">${ord(i + 1)}</td><td data-label="Name">${esc(p.name)}</td><td data-label="Class">${esc(classLabel(p.cls, p.year))}</td>
+    <td data-label="Competitions"><div class="chips">${shownComps(p.comps, "individual", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
+    ${canEdit ? `<td data-label=""><div class="acts"><button class="btn ghost sm" type="button" data-ind-act="edit" data-cat="${cat}" data-id="${p.id}">Edit</button><button class="btn ghost sm danger" type="button" data-ind-act="remove" data-cat="${cat}" data-id="${p.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
 }
 
@@ -212,10 +212,10 @@ function editRow(p, i, cat) {
 function grpCards(G, cat, canEdit) {
   if (!G.length) return `<div class="empty">No groups registered yet.</div>`;
   return `<div class="table-wrap"><table><thead><tr><th>Team Leader</th><th>Class</th><th>Members</th><th>Competitions</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
-    ${G.map(g => canEdit && editingGrpId === regKey(cat, g.id) ? grpEditRow(g, cat) : `<tr><td>${esc(g.leader)}</td><td>${esc(classLabel(g.leaderCls, g.leaderYear))}</td>
-    <td>${g.members.map(m => `<div>${esc(m.name)} <span class="hint">· ${esc(classLabel(m.cls, m.year))}</span></div>`).join("")}</td>
-    <td><div class="chips">${shownComps(g.comps, "group", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
-    ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-grp-act="edit" data-cat="${cat}" data-id="${g.id}">Edit</button><button class="btn ghost sm danger" type="button" data-grp-act="remove" data-cat="${cat}" data-id="${g.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
+    ${G.map(g => canEdit && editingGrpId === regKey(cat, g.id) ? grpEditRow(g, cat) : `<tr><td data-label="Team Leader">${esc(g.leader)}</td><td data-label="Class">${esc(classLabel(g.leaderCls, g.leaderYear))}</td>
+    <td data-label="Members">${g.members.map(m => `<div>${esc(m.name)} <span class="hint">· ${esc(classLabel(m.cls, m.year))}</span></div>`).join("")}</td>
+    <td data-label="Competitions"><div class="chips">${shownComps(g.comps, "group", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
+    ${canEdit ? `<td data-label=""><div class="acts"><button class="btn ghost sm" type="button" data-grp-act="edit" data-cat="${cat}" data-id="${g.id}">Edit</button><button class="btn ghost sm danger" type="button" data-grp-act="remove" data-cat="${cat}" data-id="${g.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
 }
 

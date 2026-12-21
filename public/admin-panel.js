@@ -16,6 +16,9 @@ const VIEWS = { comps: "vComps", classes: "vClasses", controls: "vControls", adm
 // On-screen class label: "Bcom finance - 1st". Older records without a year show just the class.
 const classLabel = (cls, year) => year ? `${cls} - ${year}` : cls;
 
+// Position as an ordinal: 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th.
+const ord = (n) => { const v = n % 100; return n + (["th", "st", "nd", "rd"][(v - 20) % 10] || ["th", "st", "nd", "rd"][v] || "th"); };
+
 // Export class cell: "3rd Year, Bcom Finance". Older records without a year show just the class.
 const exportClass = (cls, year) => year ? `${year} Year, ${cls}` : cls;
 
@@ -205,8 +208,8 @@ const grpsFor = (cat) => scopeGrps()
 
 function indListTable(I, showTeam) {
   if (!I.length) return `<div class="empty">No individual participants yet.</div>`;
-  return `<div class="table-wrap"><table><thead><tr><th>#</th>${showTeam ? "<th>Team</th>" : ""}<th>Name</th><th>Class</th><th>Competitions</th></tr></thead><tbody>
-    ${I.map((p, i) => `<tr><td>${i + 1}</td>${showTeam ? `<td>${teamName(p.team)}</td>` : ""}<td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
+  return `<div class="table-wrap"><table><thead><tr><th>Position</th>${showTeam ? "<th>Team</th>" : ""}<th>Name</th><th>Class</th><th>Competitions</th></tr></thead><tbody>
+    ${I.map((p, i) => `<tr><td>${ord(i + 1)}</td>${showTeam ? `<td>${teamName(p.team)}</td>` : ""}<td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
     <td><div class="chips">${p.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td></tr>`).join("")}
     </tbody></table></div>`;
 }

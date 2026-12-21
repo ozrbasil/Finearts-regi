@@ -68,7 +68,7 @@ function renderComps() {
     if (editingId === c.id) return `<div class="item"><input type="text" id="editIn" value="${esc(c.name)}">${compTab === "group" ? `<input type="number" id="editTotal" min="2" max="50" value="${c.totalMembers || ""}" placeholder="Total members incl. leader"><input type="number" id="editMax" min="1" max="200" value="${c.maxGroups || ""}" placeholder="Max groups (blank = no limit)">` : ""}
       <div class="acts"><button class="btn sm" type="button" data-act="save" data-id="${c.id}">Save</button>
       <button class="btn ghost sm" type="button" data-act="cancel">Cancel</button></div></div>`;
-    return `<div class="item"><span>${esc(c.name)}${compTab === "group" && c.totalMembers ? ` <span class="hint">· ${c.totalMembers} members incl. leader</span>` : ""}${compTab === "group" && c.maxGroups ? ` <span class="hint">· ${groupCounts[c.name] || 0} of ${c.maxGroups} groups</span>` : ""}</span><div class="acts">
+    return `<div class="item"><span>${esc(c.name)}${compTab === "group" && c.totalMembers ? ` <span class="hint">· up to ${c.totalMembers} members incl. leader</span>` : ""}${compTab === "group" && c.maxGroups ? ` <span class="hint">· ${groupCounts[c.name] || 0} of ${c.maxGroups} groups</span>` : ""}</span><div class="acts">
       <button class="btn ghost sm" type="button" data-act="edit" data-id="${c.id}">Edit</button>
       <button class="btn ghost sm danger" type="button" data-act="del" data-id="${c.id}">${pendingDel === c.id ? "Confirm remove" : "Remove"}</button>
       </div></div>`;
@@ -295,7 +295,7 @@ $("compList").addEventListener("click", async (e) => {
       const body = { name };
       if (compTab === "group") {
         const t = Number($("editTotal").value);
-        if (!Number.isInteger(t) || t < 2 || t > 50) return toast("Total members must be 2 to 50, including the team leader");
+        if (!Number.isInteger(t) || t < 2 || t > 50) return toast("Maximum members must be 2 to 50, including the team leader");
         body.totalMembers = t;
         const mx = $("editMax").value.trim();
         if (mx && !(Number.isInteger(Number(mx)) && Number(mx) >= 1 && Number(mx) <= 200)) {
@@ -331,7 +331,7 @@ $("addComp").addEventListener("submit", async (e) => {
     return toast("Maximum groups must be a whole number from 1 to 200, or left blank");
   }
   if (compTab === "group" && (!Number.isInteger(total) || total < 2 || total > 50)) {
-    return toast("Enter the total members (2 to 50), including the team leader");
+    return toast("Enter the maximum members (2 to 50), including the team leader");
   }
 
   const seen = new Set();

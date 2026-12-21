@@ -105,9 +105,8 @@ tr:last-child td{border-bottom:0}
 }
 
 /* Brand watermark at the bottom of the login pages */
-.login-watermark{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(240px,60vw);z-index:0;display:block;text-decoration:none}
-.login-watermark img{display:block;width:100%;height:auto;opacity:.9;user-select:none}
-.login-watermark:hover img{opacity:1}
+.login-watermark{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:0;font-size:13px;color:var(--muted);text-decoration:none;white-space:nowrap}
+.login-watermark:hover{color:var(--lime);text-decoration:underline}
 
 /* Games / Athletics headings above each competition list */
 .cat-block + .cat-block{margin-top:16px}

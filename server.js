@@ -135,8 +135,8 @@ async function checkGroupSize(comps, memberCount) {
   const total = memberCount + 1;
   const sized = await db.collection("competitions")
     .find({ type: "group", name: { $in: comps }, totalMembers: { $exists: true, $ne: null } }).toArray();
-  const wrong = sized.find(c => c.totalMembers !== total);
-  return wrong ? `${wrong.name} needs exactly ${wrong.totalMembers} members including the team leader.` : null;
+  const wrong = sized.find(c => total > c.totalMembers);
+  return wrong ? `${wrong.name} allows at most ${wrong.totalMembers} members including the team leader.` : null;
 }
 
 // A class without a team list (older records) is shown to every team.
@@ -279,7 +279,6 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
 
   const rows = (Array.isArray(req.body.members) ? req.body.members : [])
     .filter(m => clean(m?.name) || clean(m?.cls) || clean(m?.year));
-  if (!rows.length) return bad(res, "Add at least one team member.");
   if (rows.length > 50) return bad(res, "Too many members.");
   const members = [];
   for (const m of rows) {
@@ -317,7 +316,7 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
 }));
 
 // Editing a group changes the leader's name, class and year, each member's name, class and year, and the group competitions.
-// Team members can be added, edited or removed (at least one must remain).
+// Team members are optional: the list sent back is the complete member list (members left out are removed).
 app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
   const col = db.collection("groups");
   const doc = await col.findOne({ _id: req.params.id, team: req.user.team });
@@ -330,7 +329,6 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
 
   // The list sent back is the complete member list: members left out are removed, edited ones are updated, new ones are added.
   const edits = Array.isArray(req.body.members) ? req.body.members : [];
-  if (!edits.length) return bad(res, "A group needs at least one team member.");
   if (edits.length > 50) return bad(res, "Too many members.");
   const members = [];
   for (let i = 0; i < edits.length; i++) {
@@ -433,7 +431,7 @@ app.post("/api/competitions", requireAuth("admin"), wrap(async (req, res) => {
   if (!name) return bad(res, "Name is required.");
   if (await nameTaken(name, type, null)) return bad(res, "That competition already exists.", 409);
   const totalMembers = type === "group" ? parseTotal(req.body.totalMembers) : null;
-  if (type === "group" && !totalMembers) return bad(res, "Enter the total members (2 to 50), including the team leader.");
+  if (type === "group" && !totalMembers) return bad(res, "Enter the maximum members (2 to 50), including the team leader.");
   const maxGroups = type === "group" ? parseMax(req.body.maxGroups) : null;
   if (maxGroups === undefined) return bad(res, "Maximum groups must be a whole number from 1 to 200, or left blank.");
   const order = (await db.collection("competitions").countDocuments({ type, category })) + 1;
@@ -451,7 +449,7 @@ app.patch("/api/competitions/:id", requireAuth("admin"), wrap(async (req, res) =
   const $set = { name };
   if (doc.type === "group") {
     const totalMembers = parseTotal(req.body.totalMembers);
-    if (!totalMembers) return bad(res, "Enter the total members (2 to 50), including the team leader.");
+    if (!totalMembers) return bad(res, "Enter the maximum members (2 to 50), including the team leader.");
     $set.totalMembers = totalMembers;
     const maxGroups = parseMax(req.body.maxGroups);
     if (maxGroups === undefined) return bad(res, "Maximum groups must be a whole number from 1 to 200, or left blank.");

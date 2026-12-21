@@ -22,7 +22,7 @@ const compCat = (c) => c.category === "athletics" ? "athletics" : "games";
 // Checkboxes for one type ("individual" or "group"), under a Games heading and an Athletics heading.
 // selected: names already ticked. taken(name): true greys the box out.
 // onlyCat: when given (registration screens), only that category's list is shown.
-function compBoxes(type, inputName, selected = [], taken = () => false, onlyCat = null) {
+function compBoxes(type, inputName, selected = [], taken = () => false, onlyCat = null, single = false) {
   const known = new Set(comps.filter(c => c.type === type).map(c => c.name));
   // Names the admin has since removed stay visible when editing, so saving does not drop them silently.
   const extra = selected.filter(n => !known.has(n));
@@ -37,7 +37,7 @@ function compBoxes(type, inputName, selected = [], taken = () => false, onlyCat 
     const size = type === "group" && c?.totalMembers ? `<small class="hint">· up to ${c.totalMembers} members incl. leader</small>` : "";
     const full = type === "group" && c?.maxGroups && (groupCounts[n] || 0) >= c.maxGroups && !selected.includes(n);
     const cap = type === "group" && c?.maxGroups ? `<small class="hint">· ${full ? "full" : `${c.maxGroups - (groupCounts[n] || 0)} of ${c.maxGroups} left`}</small>` : "";
-    return `<label class="${isTaken ? "taken" : ""}"><input type="checkbox" name="${inputName}" value="${esc(n)}"${selected.includes(n) ? " checked" : ""}${isTaken ? " disabled" : ""}><span>${esc(n)}${isTaken ? " (already registered)" : ""}</span>${size}${cap}</label>`;
+    return `<label class="${isTaken ? "taken" : ""}"><input type="${single ? "radio" : "checkbox"}" name="${inputName}" value="${esc(n)}"${selected.includes(n) ? " checked" : ""}${isTaken ? " disabled" : ""}><span>${esc(n)}${isTaken ? " (already registered)" : ""}</span>${size}${cap}</label>`;
   };
   return groups.map(g => `<div class="cat-block"><h4 class="cat-title">${g.label}</h4><div class="checks">${
     g.names.length ? g.names.map(box).join("") : `<span class="hint">No competitions yet.</span>`
@@ -126,8 +126,8 @@ function renderTeamForms() {
   const key = regCat + "|" + JSON.stringify(comps.map(c => [c.type, compCat(c), c.name]));
   if (key !== formKey) {
     formKey = key;
-    $("indChecks").innerHTML = compBoxes("individual", "ind", [], () => false, regCat);
-    $("grpChecks").innerHTML = compBoxes("group", "grp", [], () => false, regCat);
+    $("indChecks").innerHTML = compBoxes("individual", "ind", [], () => false, regCat, true);
+    $("grpChecks").innerHTML = compBoxes("group", "grp", [], () => false, regCat, true);
     updateIndCount();
   }
   if (!$("memberList").children.length) { addMemberRow(); addMemberRow(); }
@@ -147,7 +147,7 @@ function applyGroupTaken() {
 }
 
 function updateIndCount() {
-  $("iCount").textContent = document.querySelectorAll('input[name="ind"]:checked').length + " / " + MAX_IND;
+  $("iCount").textContent = document.querySelectorAll('input[name="ind"]:checked').length + " / 1";
 }
 
 function addMemberRow() {
@@ -308,7 +308,7 @@ $("indForm").addEventListener("submit", async (e) => {
   const chosen = [...document.querySelectorAll('input[name="ind"]:checked')].map(c => c.value);
   if (!name) return;
   if (!cls || !year) return toast("Choose a class and year");
-  if (!chosen.length) return toast("Choose at least one competition");
+  if (chosen.length !== 1) return toast("Choose one competition for each registration");
   try {
     await api("POST", "/api/individuals", { name, cls, year, comps: chosen });
     $("indForm").reset();
@@ -337,7 +337,7 @@ $("grpForm").addEventListener("submit", async (e) => {
   if (!leader) return;
   if (!leaderCls || !leaderYear) return toast("Choose the leader's class and year");
   if (members.some(m => !m.name || !m.cls || !m.year)) return toast("Each member needs a name, class and year");
-  if (!chosen.length) return toast("Choose a group competition");
+  if (chosen.length !== 1) return toast("Choose one group competition for each registration");
   try {
     await api("POST", "/api/groups", { leader, leaderCls, leaderYear, members, comps: chosen });
     $("grpForm").reset();
@@ -373,7 +373,7 @@ $("dashRegs").addEventListener("click", async (e) => {
     const chosen = [...document.querySelectorAll('input[name="eComp"]:checked')].map(c => c.value);
     if (!name) return toast("Name is required");
     if (!cls || !year) return toast("Choose a class and year");
-    if (!chosen.length) return toast("Choose at least one competition");
+    if (chosen.length !== 1) return toast("Choose one competition for each registration");
     if (chosen.length > MAX_IND) return toast("Maximum 4 items per participant");
     if (chosen.filter(n => catOf("individual", n) === "athletics").length > MAX_ATH) return toast("Maximum 3 athletics items per participant");
     try {
@@ -431,7 +431,7 @@ $("dashRegs").addEventListener("click", async (e) => {
     if (!leaderCls || !leaderYear) return toast("Choose the leader's class and year");
     if (members.some(m => !m.name || !m.cls || !m.year)) return toast("Each member needs a name, class and year");
     const chosen = [...document.querySelectorAll('input[name="gComp"]:checked')].map(c => c.value);
-    if (!chosen.length) return toast("Choose a group competition");
+    if (chosen.length !== 1) return toast("Choose one group competition for each registration");
     try {
       await api("PATCH", "/api/groups/" + id, { leader, leaderCls, leaderYear, members, comps: chosen });
       editingGrpId = null;

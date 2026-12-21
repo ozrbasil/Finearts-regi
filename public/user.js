@@ -34,7 +34,7 @@ function compBoxes(type, inputName, selected = [], taken = () => false, onlyCat 
   const box = (n) => {
     const isTaken = taken(n);
     const c = comps.find(x => x.type === type && x.name === n);
-    const size = type === "group" && c?.totalMembers ? `<small class="hint">· up to ${c.totalMembers} members incl. leader</small>` : "";
+    const size = type === "group" && c?.totalMembers ? `<small class="hint">· up to ${c.totalMembers} team members</small>` : "";
     const full = type === "group" && c?.maxGroups && (groupCounts[n] || 0) >= c.maxGroups && !selected.includes(n);
     const cap = type === "group" && c?.maxGroups ? `<small class="hint">· ${full ? "full" : `${c.maxGroups - (groupCounts[n] || 0)} of ${c.maxGroups} left`}</small>` : "";
     return `<label class="${isTaken ? "taken" : ""}"><input type="${single ? "radio" : "checkbox"}" name="${inputName}" value="${esc(n)}"${selected.includes(n) ? " checked" : ""}${isTaken ? " disabled" : ""}><span>${esc(n)}${isTaken ? " (already registered)" : ""}</span>${size}${cap}</label>`;
@@ -131,7 +131,7 @@ function compOptions(type, cat, taken = () => false) {
     const gc = groupCounts[n] || 0;
     const full = type === "group" && c.maxGroups && gc >= c.maxGroups;
     const isTaken = taken(n);
-    const size = type === "group" && c.totalMembers ? ` · up to ${c.totalMembers} members incl. leader` : "";
+    const size = type === "group" && c.totalMembers ? ` · up to ${c.totalMembers} team members` : "";
     const cap = type === "group" && c.maxGroups ? ` · ${full ? "full" : `${c.maxGroups - gc} of ${c.maxGroups} left`}` : "";
     const note = isTaken ? " (already registered)" : "";
     return `<option value="${esc(n)}"${isTaken || full ? " disabled" : ""}>${esc(n)}${note}${size}${cap}</option>`;
@@ -319,6 +319,7 @@ $("grpForm").addEventListener("submit", async (e) => {
     }))
     .filter(m => m.name || m.cls || m.year);
   const chosen = $("gComp").value ? [$("gComp").value] : [];
+  if (!members.length) return toast("Add at least one team member");
   if (!leader) return;
   if (!leaderCls || !leaderYear) return toast("Choose the leader's class and year");
   if (members.some(m => !m.name || !m.cls || !m.year)) return toast("Each member needs a name, class and year");
@@ -413,6 +414,7 @@ $("dashRegs").addEventListener("click", async (e) => {
       .filter(m => !m.blankNew)
       .map(({ blankNew, ...m }) => m);
     if (!leader) return toast("Team leader name is required");
+    if (!members.length) return toast("Add at least one team member");
     if (!leaderCls || !leaderYear) return toast("Choose the leader's class and year");
     if (members.some(m => !m.name || !m.cls || !m.year)) return toast("Each member needs a name, class and year");
     const chosen = [...document.querySelectorAll('input[name="gComp"]:checked')].map(c => c.value);

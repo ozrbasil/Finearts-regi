@@ -170,3 +170,34 @@ html { -webkit-text-size-adjust: 100%; }
   #toast { bottom: 16px; max-width: 90vw; text-align: center; }
   .login-watermark { font-size: 12px; bottom: 10px; }
 }
+
+/* ===== Phone: tables become cards with a label beside each value ===== */
+@media (max-width: 760px) {
+  .table-wrap { overflow: visible; background: none; border: 0; }
+  .table-wrap table, .table-wrap tbody { display: block; width: 100%; }
+  .table-wrap thead { display: none; }
+  .table-wrap tr {
+    display: block; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 4px 14px; margin-bottom: 12px;
+  }
+  .table-wrap td {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    border: 0; border-bottom: 1px solid var(--line); padding: 10px 0; text-align: right; font-size: 14px;
+  }
+  .table-wrap tr td:last-child { border-bottom: 0; }
+  .table-wrap td::before {
+    content: attr(data-label); color: var(--muted); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .05em; text-align: left; flex: 0 0 auto; padding-top: 2px;
+  }
+  .table-wrap td[data-label=""] { justify-content: flex-end; }
+  .table-wrap td[data-label=""]::before { content: none; }
+  .table-wrap td .chips { justify-content: flex-end; }
+  .table-wrap td input, .table-wrap td select { min-width: 0; flex: 1; width: auto; }
+  .table-wrap td > .acts { justify-content: flex-end; }
+
+  /* Download row: format dropdown and button stack full width */
+  .sec { flex-direction: column; align-items: stretch; }
+  .sec .acts { width: 100%; }
+  .sec .acts select { flex: 1 1 100%; min-width: 0; width: 100%; }
+  .sec .acts .btn { flex: 1 1 100%; }
+}

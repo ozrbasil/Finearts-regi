@@ -4,6 +4,7 @@ const MAX_IND = 4;
 const MAX_ATH = 3; // at most this many Athletics items per participant
 const MAX_MEMBERS = 50;
 let comps = [], classes = [], inds = [], grps = [];
+let groupCounts = {}; // how many groups each group item has
 let settings = { editingEnabled: false, registrationOpen: { games: true, athletics: true } };
 let lastState = "", formKey = "", editingIndId = null, editingGrpId = null;
 let regCat = "games"; // which registration screen is open: "games" or "athletics"
@@ -30,8 +31,10 @@ function compBoxes(type, inputName, selected = [], taken = () => false, onlyCat 
   const box = (n) => {
     const isTaken = taken(n);
     const c = comps.find(x => x.type === type && x.name === n);
-    const size = type === "group" && c?.totalMembers ? `<small class="hint">· ${c.totalMembers} members incl. leader</small>` : "";
-    return `<label class="${isTaken ? "taken" : ""}"><input type="checkbox" name="${inputName}" value="${esc(n)}"${selected.includes(n) ? " checked" : ""}${isTaken ? " disabled" : ""}><span>${esc(n)}${isTaken ? " (already registered)" : ""}</span>${size}</label>`;
+    const size = type === "group" && c?.totalMembers ? `<small class="hint">· up to ${c.totalMembers} members incl. leader</small>` : "";
+    const full = type === "group" && c?.maxGroups && (groupCounts[n] || 0) >= c.maxGroups && !selected.includes(n);
+    const cap = type === "group" && c?.maxGroups ? `<small class="hint">· ${full ? "full" : `${c.maxGroups - (groupCounts[n] || 0)} of ${c.maxGroups} left`}</small>` : "";
+    return `<label class="${isTaken ? "taken" : ""}"><input type="checkbox" name="${inputName}" value="${esc(n)}"${selected.includes(n) ? " checked" : ""}${isTaken ? " disabled" : ""}><span>${esc(n)}${isTaken ? " (already registered)" : ""}</span>${size}${cap}</label>`;
   };
   return groups.map(g => `<div class="cat-block"><h4 class="cat-title">${g.label}</h4><div class="checks">${
     g.names.length ? g.names.map(box).join("") : `<span class="hint">No competitions yet.</span>`
@@ -67,6 +70,7 @@ async function refresh() {
     classes = (s.classes || []).sort(byOrder);
     inds = s.inds;
     grps = s.grps;
+    groupCounts = s.groupCounts || {};
     settings = s.settings;
     renderAll();
   } catch (err) {
@@ -329,7 +333,6 @@ $("grpForm").addEventListener("submit", async (e) => {
   const chosen = [...document.querySelectorAll('input[name="grp"]:checked')].map(c => c.value);
   if (!leader) return;
   if (!leaderCls || !leaderYear) return toast("Choose the leader's class and year");
-  if (!members.length) return toast("Add at least one team member");
   if (members.some(m => !m.name || !m.cls || !m.year)) return toast("Each member needs a name, class and year");
   if (!chosen.length) return toast("Choose a group competition");
   try {
@@ -383,8 +386,6 @@ $("dashRegs").addEventListener("click", async (e) => {
 $("dashRegs").addEventListener("click", async (e) => {
   const rm = e.target.closest("button[data-gem-act='removeMember']");
   if (rm) {
-    const list = rm.closest(".gemList");
-    if (list.querySelectorAll(".gemRow").length <= 1) return toast("A group needs at least one team member");
     rm.closest(".gemRow").remove();
     return;
   }

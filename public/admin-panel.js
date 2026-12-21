@@ -178,8 +178,6 @@ function renderTeams() {
 }
 
 /* ----- Registrations ----- */
-const xlsxReady = () => typeof XLSX !== "undefined";
-
 // Value of the "All Teams" option. Each team option uses its team number.
 const ALL_TEAMS = "all";
 const isAllTeams = () => adminTeam === ALL_TEAMS;
@@ -232,18 +230,20 @@ function renderAdminRegs() {
   sel.value = adminTeam;
   if (!adminTeam) { $("adminOut").innerHTML = `<div class="empty">Select a team to see its registrations.</div>`; return; }
   const showTeam = isAllTeams();
-  const dis = (ok) => ok ? "" : "disabled";
+  // Format dropdown + Download button for one table (key is "games|ind", "games|grp", ...).
+  const dl = (key, count) => `<span class="acts">
+        <select data-fmt-for="${key}" aria-label="Download format">
+          <option value="csv">1 - CSV</option>
+          <option value="pdf">2 - PDF</option>
+        </select>
+        <button class="btn ghost sm" type="button" data-dl="${key}" ${count ? "" : "disabled"}>Download</button></span>`;
   $("adminOut").innerHTML = CATS.map(cat => {
     const I = indsFor(cat.key), G = grpsFor(cat.key);
     return `<div style="margin-bottom:28px">
       <h2 class="dash-cat-title">${cat.label}</h2>
-      <div class="sec"><span>Individual participants (${I.length})</span>
-        <span class="acts"><button class="btn ghost sm" type="button" data-dl="${cat.key}|ind|csv" ${dis(I.length)}>Download CSV</button>
-        <button class="btn ghost sm" type="button" data-dl="${cat.key}|ind|xlsx" ${dis(I.length && xlsxReady())}>Download Excel</button></span></div>
+      <div class="sec"><span>Individual participants (${I.length})</span>${dl(`${cat.key}|ind`, I.length)}</div>
       ${indListTable(I, showTeam)}
-      <div class="sec"><span>Groups (${G.length})</span>
-        <span class="acts"><button class="btn ghost sm" type="button" data-dl="${cat.key}|grp|csv" ${dis(G.length)}>Download CSV</button>
-        <button class="btn ghost sm" type="button" data-dl="${cat.key}|grp|xlsx" ${dis(G.length && xlsxReady())}>Download Excel</button></span></div>
+      <div class="sec"><span>Groups (${G.length})</span>${dl(`${cat.key}|grp`, G.length)}</div>
       ${grpListCards(G, showTeam)}
     </div>`;
   }).join("");
@@ -526,23 +526,19 @@ $("teamSel").addEventListener("change", () => { adminTeam = $("teamSel").value; 
 $("adminOut").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-dl]");
   if (!b) return;
-  const [cat, kind, fmt] = b.dataset.dl.split("|");
+  const [cat, kind] = b.dataset.dl.split("|");
+  const fmt = document.querySelector(`select[data-fmt-for="${b.dataset.dl}"]`).value;
   const isInd = kind === "ind";
   const rows = isInd ? indRows(cat) : grpRows(cat);
   const scopeName = isAllTeams() ? "All Teams" : teamName(Number(adminTeam));
   const base = `${scopeName} - ${CAT_LABEL[cat]} - ${isInd ? "Individual" : "Group"} Registrations`;
-  let blob, filename;
-  if (fmt === "xlsx") {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), isInd ? "Individual" : "Group");
-    const bytes = XLSX.write(wb, { type: "array", bookType: "xlsx" });
-    blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    filename = base + ".xlsx";
-  } else {
-    const csv = "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
-    blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    filename = base + ".csv";
-  }
+  if (fmt === "pdf") return downloadPdf(base, rows, base + ".pdf");
+  const csv = "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+  saveBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), base + ".csv");
+});
+
+// Saves a file to the device and confirms.
+function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -552,7 +548,25 @@ $("adminOut").addEventListener("click", (e) => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast("File saved");
-});
+}
+
+// PDF: a landscape table with the same columns as the CSV (jsPDF and its autoTable plugin, loaded in admin-panel.html).
+function downloadPdf(title, rows, filename) {
+  if (!window.jspdf || !window.jspdf.jsPDF) return toast("PDF needs an internet connection. Please try again.");
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: "landscape" });
+  doc.setFontSize(14);
+  doc.text(title, 14, 16);
+  doc.autoTable({
+    head: [rows[0]],
+    body: rows.slice(1),
+    startY: 22,
+    styles: { fontSize: 9, cellPadding: 3 },
+    headStyles: { fillColor: [147, 0, 141] },
+  });
+  doc.save(filename);
+  toast("File saved");
+}
 
 /* ----- Start ----- */
 if (session) {

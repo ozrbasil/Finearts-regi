@@ -122,32 +122,34 @@ function renderRegState() {
     .forEach(b => { b.disabled = !open; });
 }
 
+// Competition dropdown for a registration screen: only this category's competitions, like Class and Year.
+// taken(name): true disables the option (already registered by this team).
+function compOptions(type, cat, taken = () => false) {
+  const list = comps.filter(c => c.type === type && compCat(c) === cat);
+  return `<option value="">Choose competition</option>` + list.map(c => {
+    const n = c.name;
+    const gc = groupCounts[n] || 0;
+    const full = type === "group" && c.maxGroups && gc >= c.maxGroups;
+    const isTaken = taken(n);
+    const size = type === "group" && c.totalMembers ? ` · up to ${c.totalMembers} members incl. leader` : "";
+    const cap = type === "group" && c.maxGroups ? ` · ${full ? "full" : `${c.maxGroups - gc} of ${c.maxGroups} left`}` : "";
+    const note = isTaken ? " (already registered)" : "";
+    return `<option value="${esc(n)}"${isTaken || full ? " disabled" : ""}>${esc(n)}${note}${size}${cap}</option>`;
+  }).join("");
+}
+
 function renderTeamForms() {
-  const key = regCat + "|" + JSON.stringify(comps.map(c => [c.type, compCat(c), c.name]));
-  if (key !== formKey) {
-    formKey = key;
-    $("indChecks").innerHTML = compBoxes("individual", "ind", [], () => false, regCat, true);
-    $("grpChecks").innerHTML = compBoxes("group", "grp", [], () => false, regCat, true);
-    updateIndCount();
-  }
+  const taken = new Set(session ? grps.filter(g => g.team === session.team).flatMap(g => g.comps) : []);
+  // Rebuild the dropdowns but keep whatever is already chosen.
+  const fill = (sel, html) => { const v = sel.value; sel.innerHTML = html; sel.value = v; };
+  fill($("iComp"), compOptions("individual", regCat));
+  fill($("gComp"), compOptions("group", regCat, n => taken.has(n)));
   if (!$("memberList").children.length) { addMemberRow(); addMemberRow(); }
 }
 
 // Group competitions this team has already registered are greyed out so they cannot be picked again.
 function applyGroupTaken() {
-  const taken = new Set(session ? grps.filter(g => g.team === session.team).flatMap(g => g.comps) : []);
-  document.querySelectorAll('input[name="grp"]').forEach(cb => {
-    const isTaken = taken.has(cb.value);
-    cb.disabled = isTaken;
-    if (isTaken) cb.checked = false;
-    const label = cb.closest("label");
-    label.classList.toggle("taken", isTaken);
-    label.querySelector("span").textContent = isTaken ? cb.value + " (already registered)" : cb.value;
-  });
-}
-
-function updateIndCount() {
-  $("iCount").textContent = document.querySelectorAll('input[name="ind"]:checked').length + " / 1";
+  renderTeamForms();
 }
 
 function addMemberRow() {
@@ -285,27 +287,11 @@ document.querySelectorAll(".type-opt").forEach(btn => btn.addEventListener("clic
   $("grpForm").classList.toggle("hidden", !g);
 }));
 
-// How many Athletics items are ticked on the individual form.
-const athChecked = () => [...document.querySelectorAll('input[name="ind"]:checked')]
-  .filter(c => catOf("individual", c.value) === "athletics").length;
-
-$("indChecks").addEventListener("change", (e) => {
-  if (e.target.name !== "ind") return;
-  if (document.querySelectorAll('input[name="ind"]:checked').length > MAX_IND) {
-    e.target.checked = false;
-    toast("Maximum 4 items per participant");
-  } else if (catOf("individual", e.target.value) === "athletics" && athChecked() > MAX_ATH) {
-    e.target.checked = false;
-    toast("Maximum 3 athletics items per participant");
-  }
-  updateIndCount();
-});
-
 $("indForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!settings.registrationOpen[regCat]) return toast("Registration is stopped by the admin");
   const name = $("iName").value.trim(), cls = $("iClass").value, year = $("iYr").value;
-  const chosen = [...document.querySelectorAll('input[name="ind"]:checked')].map(c => c.value);
+  const chosen = $("iComp").value ? [$("iComp").value] : [];
   if (!name) return;
   if (!cls || !year) return toast("Choose a class and year");
   if (chosen.length !== 1) return toast("Choose one competition for each registration");
@@ -313,7 +299,6 @@ $("indForm").addEventListener("submit", async (e) => {
     await api("POST", "/api/individuals", { name, cls, year, comps: chosen });
     $("indForm").reset();
     refreshClassFields();
-    updateIndCount();
     $("indMsg").textContent = "Participant added.";
     setTimeout(() => $("indMsg").textContent = "", 2500);
     refresh();
@@ -333,7 +318,7 @@ $("grpForm").addEventListener("submit", async (e) => {
       year: r.querySelector(".memYr").value,
     }))
     .filter(m => m.name || m.cls || m.year);
-  const chosen = [...document.querySelectorAll('input[name="grp"]:checked')].map(c => c.value);
+  const chosen = $("gComp").value ? [$("gComp").value] : [];
   if (!leader) return;
   if (!leaderCls || !leaderYear) return toast("Choose the leader's class and year");
   if (members.some(m => !m.name || !m.cls || !m.year)) return toast("Each member needs a name, class and year");

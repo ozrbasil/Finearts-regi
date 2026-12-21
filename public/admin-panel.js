@@ -207,17 +207,17 @@ const grpsFor = (cat) => scopeGrps()
 function indListTable(I, showTeam) {
   if (!I.length) return `<div class="empty">No individual participants yet.</div>`;
   return `<div class="table-wrap"><table><thead><tr><th>Position</th>${showTeam ? "<th>Team</th>" : ""}<th>Name</th><th>Class</th><th>Competitions</th></tr></thead><tbody>
-    ${I.map((p, i) => `<tr><td>${ord(i + 1)}</td>${showTeam ? `<td>${teamName(p.team)}</td>` : ""}<td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
-    <td><div class="chips">${p.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td></tr>`).join("")}
+    ${I.map((p, i) => `<tr><td data-label="Position">${ord(i + 1)}</td>${showTeam ? `<td data-label="Team">${teamName(p.team)}</td>` : ""}<td data-label="Name">${esc(p.name)}</td><td data-label="Class">${esc(classLabel(p.cls, p.year))}</td>
+    <td data-label="Competitions"><div class="chips">${p.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td></tr>`).join("")}
     </tbody></table></div>`;
 }
 
 function grpListCards(G, showTeam) {
   if (!G.length) return `<div class="empty">No groups registered yet.</div>`;
   return `<div class="table-wrap"><table><thead><tr>${showTeam ? "<th>Team</th>" : ""}<th>Team Leader</th><th>Class</th><th>Members</th><th>Competitions</th></tr></thead><tbody>
-    ${G.map(g => `<tr>${showTeam ? `<td>${teamName(g.team)}</td>` : ""}<td>${esc(g.leader)}</td><td>${esc(classLabel(g.leaderCls, g.leaderYear))}</td>
-    <td>${g.members.map(m => `<div>${esc(m.name)} <span class="hint">· ${esc(classLabel(m.cls, m.year))}</span></div>`).join("")}</td>
-    <td><div class="chips">${g.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td></tr>`).join("")}
+    ${G.map(g => `<tr>${showTeam ? `<td data-label="Team">${teamName(g.team)}</td>` : ""}<td data-label="Team Leader">${esc(g.leader)}</td><td data-label="Class">${esc(classLabel(g.leaderCls, g.leaderYear))}</td>
+    <td data-label="Members">${g.members.map(m => `<div>${esc(m.name)} <span class="hint">· ${esc(classLabel(m.cls, m.year))}</span></div>`).join("")}</td>
+    <td data-label="Competitions"><div class="chips">${g.comps.map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td></tr>`).join("")}
     </tbody></table></div>`;
 }
 

@@ -9,6 +9,7 @@ let showClassId = null; // class whose team checkboxes are open
 let pendingClassDel = null, pendingYearDel = null;
 let editingTeam = null, pendingReset = false;
 let editDraft = null; // unsaved team ticks for "Edit participants"
+let groupCounts = {}; // how many groups each group item has
 
 const VIEWS = { comps: "vComps", classes: "vClasses", controls: "vControls", adminRegs: "vAdminRegs", teams: "vTeams" };
 
@@ -45,6 +46,7 @@ async function refresh() {
     inds = s.inds;
     grps = s.grps;
     teamCreds = s.teams;
+    groupCounts = s.groupCounts || {};
     settings = s.settings;
     renderAll();
   } catch (err) {
@@ -60,12 +62,13 @@ function renderComps() {
   document.querySelectorAll("[data-tab]").forEach(t => t.classList.toggle("on", t.dataset.tab === compTab));
   document.querySelectorAll("[data-cat]").forEach(t => t.classList.toggle("on", t.dataset.cat === compCat));
   $("newTotal").classList.toggle("hidden", compTab !== "group");
+  $("newMax").classList.toggle("hidden", compTab !== "group");
   const list = comps.filter(c => c.type === compTab && compCategory(c) === compCat);
   $("compList").innerHTML = list.length ? list.map(c => {
-    if (editingId === c.id) return `<div class="item"><input type="text" id="editIn" value="${esc(c.name)}">${compTab === "group" ? `<input type="number" id="editTotal" min="2" max="50" value="${c.totalMembers || ""}" placeholder="Total members incl. leader">` : ""}
+    if (editingId === c.id) return `<div class="item"><input type="text" id="editIn" value="${esc(c.name)}">${compTab === "group" ? `<input type="number" id="editTotal" min="2" max="50" value="${c.totalMembers || ""}" placeholder="Total members incl. leader"><input type="number" id="editMax" min="1" max="200" value="${c.maxGroups || ""}" placeholder="Max groups (blank = no limit)">` : ""}
       <div class="acts"><button class="btn sm" type="button" data-act="save" data-id="${c.id}">Save</button>
       <button class="btn ghost sm" type="button" data-act="cancel">Cancel</button></div></div>`;
-    return `<div class="item"><span>${esc(c.name)}${compTab === "group" && c.totalMembers ? ` <span class="hint">· ${c.totalMembers} members incl. leader</span>` : ""}</span><div class="acts">
+    return `<div class="item"><span>${esc(c.name)}${compTab === "group" && c.totalMembers ? ` <span class="hint">· ${c.totalMembers} members incl. leader</span>` : ""}${compTab === "group" && c.maxGroups ? ` <span class="hint">· ${groupCounts[c.name] || 0} of ${c.maxGroups} groups</span>` : ""}</span><div class="acts">
       <button class="btn ghost sm" type="button" data-act="edit" data-id="${c.id}">Edit</button>
       <button class="btn ghost sm danger" type="button" data-act="del" data-id="${c.id}">${pendingDel === c.id ? "Confirm remove" : "Remove"}</button>
       </div></div>`;
@@ -146,6 +149,11 @@ function renderControls() {
     box(`id="editAll"${allOn ? " checked" : ""}`, "All Teams") +
     TEAM_NUMBERS.map(n => box(`class="editTick" value="${n}"${ticked.includes(n) ? " checked" : ""}`, teamName(n))).join("");
   $("btnEditSave").classList.toggle("hidden", editDraft === null);
+  const mg = settings.maxGroupsPerTeam;
+  $("maxGroupsStatus").textContent = mg
+    ? `Each team can register for up to ${mg} group items.`
+    : "No limit on group items per team.";
+  if (document.activeElement !== $("maxGroupsInput")) $("maxGroupsInput").value = mg || "";
   $("btnReset").textContent = pendingReset ? "Confirm reset" : "Reset";
 }
 
@@ -289,6 +297,11 @@ $("compList").addEventListener("click", async (e) => {
         const t = Number($("editTotal").value);
         if (!Number.isInteger(t) || t < 2 || t > 50) return toast("Total members must be 2 to 50, including the team leader");
         body.totalMembers = t;
+        const mx = $("editMax").value.trim();
+        if (mx && !(Number.isInteger(Number(mx)) && Number(mx) >= 1 && Number(mx) <= 200)) {
+          return toast("Maximum groups must be a whole number from 1 to 200, or left blank");
+        }
+        body.maxGroups = mx ? Number(mx) : null;
       }
       await api("PATCH", "/api/competitions/" + id, body);
       editingId = null;
@@ -312,6 +325,11 @@ $("addComp").addEventListener("submit", async (e) => {
   const lines = $("newComps").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   if (!lines.length) return toast("Enter at least one competition name");
   const total = Number($("newTotal").value);
+  const maxRaw = $("newMax").value.trim();
+  const maxGroups = maxRaw ? Number(maxRaw) : null;
+  if (compTab === "group" && maxRaw && !(Number.isInteger(maxGroups) && maxGroups >= 1 && maxGroups <= 200)) {
+    return toast("Maximum groups must be a whole number from 1 to 200, or left blank");
+  }
   if (compTab === "group" && (!Number.isInteger(total) || total < 2 || total > 50)) {
     return toast("Enter the total members (2 to 50), including the team leader");
   }
@@ -328,7 +346,7 @@ $("addComp").addEventListener("submit", async (e) => {
   for (const name of names) {
     if (dupe(name, null)) { skipped.push(name); continue; }
     try {
-      await api("POST", "/api/competitions", { name, type: compTab, category: compCat, totalMembers: total });
+      await api("POST", "/api/competitions", { name, type: compTab, category: compCat, totalMembers: total, maxGroups: compTab === "group" ? maxGroups : null });
       added.push(name);
     } catch (err) {
       skipped.push(name);
@@ -457,6 +475,11 @@ $("controls").addEventListener("click", async (e) => {
   try {
     if (act === "regstop") await api("PATCH", "/api/admin/settings", { category: b.dataset.cat, open: false });
     if (act === "regcontinue") await api("PATCH", "/api/admin/settings", { category: b.dataset.cat, open: true });
+    if (act === "maxsave") {
+      const raw = $("maxGroupsInput").value.trim();
+      await api("PATCH", "/api/admin/settings", { maxGroupsPerTeam: raw === "" ? null : Number(raw) });
+      toast(raw === "" ? "No limit set" : `Each team: up to ${raw} group items`);
+    }
     if (act === "editsave") {
       await api("PATCH", "/api/admin/settings", { editTeams: editDraft ?? settings.editTeams });
       editDraft = null;

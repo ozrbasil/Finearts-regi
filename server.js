@@ -118,6 +118,15 @@ async function checkTeamGroupLimit(team, newItems, exceptId, max) {
   return used + newItems > max ? `Your team can register for at most ${max} group items (${used} already chosen).` : null;
 }
 
+// Group competitions with no maximum set can be registered by a team only once.
+// Those with a maximum can be taken by the same team again, up to that maximum (capacity is still checked).
+async function oncePerTeamNames(names) {
+  const limited = await db.collection("competitions")
+    .find({ type: "group", name: { $in: names }, maxGroups: { $exists: true, $ne: null } }).toArray();
+  const limitedNames = new Set(limited.map(c => c.name));
+  return names.filter(n => !limitedNames.has(n));
+}
+
 // Checks that none of the chosen group competitions is already full. exceptId is this group (when editing).
 async function checkGroupCapacity(comps, exceptId) {
   const limited = await db.collection("competitions")
@@ -308,10 +317,13 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
   const stopped = await stoppedCategories("group", comps, (await getSettings()).closedCats);
   if (stopped.length) return bad(res, stoppedMessage(stopped), 403);
 
-  // A team may register for each group competition only once.
-  const existing = await db.collection("groups").find({ team: req.user.team, comps: { $in: comps } }).toArray();
+  // A group competition with no maximum: the team may register it only once.
+  const onceNames = await oncePerTeamNames(comps);
+  const existing = onceNames.length
+    ? await db.collection("groups").find({ team: req.user.team, comps: { $in: onceNames } }).toArray()
+    : [];
   if (existing.length) {
-    const already = comps.filter(c => existing.some(g => g.comps.includes(c)));
+    const already = onceNames.filter(c => existing.some(g => g.comps.includes(c)));
     return bad(res, `Your team is already registered for: ${already.join(", ")}.`, 409);
   }
 
@@ -353,10 +365,12 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
     const picked = await pickComps(req.body.comps, "group");
     if (!picked) return bad(res, "Choose valid group competitions.");
     if (picked.length !== 1) return bad(res, "Choose one group competition for each registration.");
-    const others = await db.collection("groups")
-      .find({ team: req.user.team, _id: { $ne: doc._id }, comps: { $in: picked } }).toArray();
+    const onceNames = await oncePerTeamNames(picked);
+    const others = onceNames.length
+      ? await db.collection("groups").find({ team: req.user.team, _id: { $ne: doc._id }, comps: { $in: onceNames } }).toArray()
+      : [];
     if (others.length) {
-      const already = picked.filter(c => others.some(g => g.comps.includes(c)));
+      const already = onceNames.filter(c => others.some(g => g.comps.includes(c)));
       return bad(res, `Your team is already registered for: ${already.join(", ")}.`, 409);
     }
     comps = picked;

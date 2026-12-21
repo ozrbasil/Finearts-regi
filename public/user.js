@@ -12,6 +12,9 @@ const CAT_TITLE = { games: "Games - Individual and Group Registration", athletic
 
 const classLabel = (cls, year) => year ? `${cls} - ${year}` : cls;
 
+// Position as an ordinal: 1 -> 1st, 2 -> 2nd, 3 -> 3rd, 11 -> 11th.
+const ord = (n) => { const v = n % 100; return n + (["th", "st", "nd", "rd"][(v - 20) % 10] || ["th", "st", "nd", "rd"][v] || "th"); };
+
 /* Competitions are split into Games and Athletics. Each category has its own individual and group lists. */
 const CATS = [{ key: "games", label: "Games" }, { key: "athletics", label: "Athletics" }];
 const compCat = (c) => c.category === "athletics" ? "athletics" : "games";
@@ -185,8 +188,8 @@ const regKey = (cat, id) => cat + "|" + id;
 
 function indTable(I, cat, canEdit) {
   if (!I.length) return `<div class="empty">No individual participants yet.</div>`;
-  return `<div class="table-wrap"><table><thead><tr><th>#</th><th>Name</th><th>Class</th><th>Competitions</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
-    ${I.map((p, i) => canEdit && editingIndId === regKey(cat, p.id) ? editRow(p, i, cat) : `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
+  return `<div class="table-wrap"><table><thead><tr><th>Position</th><th>Name</th><th>Class</th><th>Competitions</th>${canEdit ? "<th></th>" : ""}</tr></thead><tbody>
+    ${I.map((p, i) => canEdit && editingIndId === regKey(cat, p.id) ? editRow(p, i, cat) : `<tr><td>${ord(i + 1)}</td><td>${esc(p.name)}</td><td>${esc(classLabel(p.cls, p.year))}</td>
     <td><div class="chips">${shownComps(p.comps, "individual", cat).map(c => `<span class="chip">${esc(c)}</span>`).join("")}</div></td>
     ${canEdit ? `<td><div class="acts"><button class="btn ghost sm" type="button" data-ind-act="edit" data-cat="${cat}" data-id="${p.id}">Edit</button><button class="btn ghost sm danger" type="button" data-ind-act="remove" data-cat="${cat}" data-id="${p.id}">Remove</button></div></td>` : ""}</tr>`).join("")}
     </tbody></table></div>`;
@@ -194,7 +197,7 @@ function indTable(I, cat, canEdit) {
 
 function editRow(p, i, cat) {
   return `<tr>
-    <td>${i + 1}</td>
+    <td>${ord(i + 1)}</td>
     <td><input type="text" id="eName" value="${esc(p.name)}"></td>
     <td><span class="pair" style="display:flex;gap:6px">
       <select id="eCls" class="clsSel">${clsOptions(p.cls)}</select>
@@ -386,6 +389,7 @@ $("dashRegs").addEventListener("click", async (e) => {
 $("dashRegs").addEventListener("click", async (e) => {
   const rm = e.target.closest("button[data-gem-act='removeMember']");
   if (rm) {
+    const list = rm.closest(".gemList");
     rm.closest(".gemRow").remove();
     return;
   }

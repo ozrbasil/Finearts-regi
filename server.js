@@ -103,6 +103,32 @@ function cleanTeams(v) {
 // Total members a group competition needs, including the team leader (2 to 50), or null if invalid.
 const parseTotal = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 2 && n <= 50 ? n : null; };
 
+// Maximum groups allowed for a group competition (1 to 200). Blank means no limit (null). Invalid returns undefined.
+const parseMax = (v) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 200 ? n : undefined;
+};
+
+// Most group items one team may register for in total (across all group games). exceptId is the group being edited.
+async function checkTeamGroupLimit(team, newItems, exceptId, max) {
+  if (!max) return null;
+  const others = await db.collection("groups").find({ team, _id: { $ne: exceptId } }).toArray();
+  const used = others.reduce((n, g) => n + g.comps.length, 0);
+  return used + newItems > max ? `Your team can register for at most ${max} group items (${used} already chosen).` : null;
+}
+
+// Checks that none of the chosen group competitions is already full. exceptId is this group (when editing).
+async function checkGroupCapacity(comps, exceptId) {
+  const limited = await db.collection("competitions")
+    .find({ type: "group", name: { $in: comps }, maxGroups: { $exists: true, $ne: null } }).toArray();
+  for (const c of limited) {
+    const count = await db.collection("groups").countDocuments({ comps: c.name, _id: { $ne: exceptId } });
+    if (count >= c.maxGroups) return `${c.name} is full (${c.maxGroups} groups allowed).`;
+  }
+  return null;
+}
+
 // Checks the group's size against every chosen group competition that has a total set.
 // memberCount is the number of members other than the leader. Returns an error message or null.
 async function checkGroupSize(comps, memberCount) {
@@ -141,7 +167,8 @@ async function getSettings() {
   const doc = await db.collection("settings").findOne({ _id: SETTINGS_ID });
   const closedCats = doc?.closedCats ?? (doc?.registrationOpen === false ? CATEGORIES : []);
   const editTeams = doc?.editTeams ?? (doc?.editingEnabled ? ALL_TEAMS : []);
-  return { closedCats, editTeams };
+  const maxGroupsPerTeam = doc?.maxGroupsPerTeam ?? null;
+  return { closedCats, editTeams, maxGroupsPerTeam };
 }
 
 const openMap = (s) => Object.fromEntries(CATEGORIES.map(c => [c, !s.closedCats.includes(c)]));
@@ -203,6 +230,11 @@ app.get("/api/state", requireAuth(), wrap(async (req, res) => {
     db.collection("teams").find({}).sort({ team: 1 }).toArray(),
     getSettings(),
   ]);
+  // How many groups each group item has (all teams together). Used to show "full" and the fill level.
+  const allGroups = await db.collection("groups").find({}, { projection: { comps: 1 } }).toArray();
+  const groupCounts = {};
+  allGroups.forEach(g => g.comps.forEach(n => { groupCounts[n] = (groupCounts[n] || 0) + 1; }));
+
   const toClient = (c) => { const out = strip(c); if (!isAdmin) delete out.teams; return out; };
   res.json({
     comps: comps.map(strip),
@@ -210,10 +242,11 @@ app.get("/api/state", requireAuth(), wrap(async (req, res) => {
     inds: inds.map(strip),
     grps: grps.map(strip),
     teams: isAdmin ? teams.map(t => ({ team: t.team, username: t.username, displayName: t.displayName || "" })) : [],
+    groupCounts,
     teamNames: Object.fromEntries(teams.map(t => [t.team, t.displayName || `Team ${String(t.team).padStart(2, "0")}`])),
     settings: isAdmin
-      ? { registrationOpen: openMap(s), editTeams: s.editTeams }
-      : { registrationOpen: openMap(s), editingEnabled: s.editTeams.includes(req.user.team) },
+      ? { registrationOpen: openMap(s), editTeams: s.editTeams, maxGroupsPerTeam: s.maxGroupsPerTeam }
+      : { registrationOpen: openMap(s), editingEnabled: s.editTeams.includes(req.user.team), maxGroupsPerTeam: s.maxGroupsPerTeam },
   });
 }));
 
@@ -261,6 +294,10 @@ app.post("/api/groups", requireAuth("team"), wrap(async (req, res) => {
   if (!comps.length) return bad(res, "Choose a group competition.");
   const sizeErr = await checkGroupSize(comps, members.length);
   if (sizeErr) return bad(res, sizeErr);
+  const teamLimitErr = await checkTeamGroupLimit(req.user.team, comps.length, null, (await getSettings()).maxGroupsPerTeam);
+  if (teamLimitErr) return bad(res, teamLimitErr);
+  const fullErr = await checkGroupCapacity(comps, null);
+  if (fullErr) return bad(res, fullErr);
   const stopped = await stoppedCategories("group", comps, (await getSettings()).closedCats);
   if (stopped.length) return bad(res, stoppedMessage(stopped), 403);
 
@@ -321,13 +358,17 @@ app.patch("/api/groups/:id", requireAuth("team"), wrap(async (req, res) => {
 
   const sizeErr = await checkGroupSize(comps, members.length);
   if (sizeErr) return bad(res, sizeErr);
+  const teamLimitErr = await checkTeamGroupLimit(req.user.team, comps.length, doc._id, (await getSettings()).maxGroupsPerTeam);
+  if (teamLimitErr) return bad(res, teamLimitErr);
+  const fullErr = await checkGroupCapacity(comps, doc._id);
+  if (fullErr) return bad(res, fullErr);
   await col.updateOne({ _id: doc._id }, {
     $set: { leader, leaderCls: leaderClass.cls, leaderYear: leaderClass.year, members, comps },
   });
   res.json({ ok: true });
 }));
 
-// Removing a registration is allowed only while the admin has editing turned on, and only for the team's own entries.
+// Removing a registration is allowed only while the admin has editing turned on for the team, and only for the team's own entries.
 app.delete("/api/individuals/:id", requireAuth("team"), wrap(async (req, res) => {
   if (!(await getSettings()).editTeams.includes(req.user.team)) return bad(res, "Editing is turned off by the admin.", 403);
   const r = await db.collection("individuals").deleteOne({ _id: req.params.id, team: req.user.team });
@@ -360,6 +401,17 @@ app.patch("/api/admin/settings", requireAuth("admin"), wrap(async (req, res) => 
     if (!teams) return bad(res, "Choose valid teams.");
     $set.editTeams = teams;
   }
+  // Most group items one team may register for (across all group games): 1 to 50, or blank for no limit.
+  if (req.body.maxGroupsPerTeam !== undefined) {
+    const v = req.body.maxGroupsPerTeam;
+    if (v === null || v === "") {
+      $set.maxGroupsPerTeam = null;
+    } else {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 1 || n > 50) return bad(res, "Enter a whole number from 1 to 50, or leave blank for no limit.");
+      $set.maxGroupsPerTeam = n;
+    }
+  }
   if (!Object.keys($set).length) return bad(res, "Nothing to change.");
   await db.collection("settings").updateOne({ _id: SETTINGS_ID }, { $set }, { upsert: true });
   res.json({ ok: true });
@@ -382,8 +434,10 @@ app.post("/api/competitions", requireAuth("admin"), wrap(async (req, res) => {
   if (await nameTaken(name, type, null)) return bad(res, "That competition already exists.", 409);
   const totalMembers = type === "group" ? parseTotal(req.body.totalMembers) : null;
   if (type === "group" && !totalMembers) return bad(res, "Enter the total members (2 to 50), including the team leader.");
+  const maxGroups = type === "group" ? parseMax(req.body.maxGroups) : null;
+  if (maxGroups === undefined) return bad(res, "Maximum groups must be a whole number from 1 to 200, or left blank.");
   const order = (await db.collection("competitions").countDocuments({ type, category })) + 1;
-  await db.collection("competitions").insertOne({ _id: newId(), name, type, category, totalMembers, order, createdAt: Date.now() });
+  await db.collection("competitions").insertOne({ _id: newId(), name, type, category, totalMembers, maxGroups, order, createdAt: Date.now() });
   res.status(201).json({ ok: true });
 }));
 
@@ -399,6 +453,9 @@ app.patch("/api/competitions/:id", requireAuth("admin"), wrap(async (req, res) =
     const totalMembers = parseTotal(req.body.totalMembers);
     if (!totalMembers) return bad(res, "Enter the total members (2 to 50), including the team leader.");
     $set.totalMembers = totalMembers;
+    const maxGroups = parseMax(req.body.maxGroups);
+    if (maxGroups === undefined) return bad(res, "Maximum groups must be a whole number from 1 to 200, or left blank.");
+    $set.maxGroups = maxGroups;
   }
   await comps.updateOne({ _id: doc._id }, { $set });
   res.json({ ok: true });
